@@ -8,9 +8,17 @@ class DoorLogsController < ApplicationController
     # optional type filter; defaults to 'all' (everything but alarm/system noise)
     @door_log_type = DoorLog.valid_type?(params[:type]) ? params[:type] : 'all'
     @hide_automatic = params[:hide_automatic] == "1"
+    # One member's door activity (their name was clicked), or everyone's.
+    @person = User.find_by(id: params[:user_id]) if params[:user_id].present?
     @door_logs = DoorLog.by_type(@door_log_type)
-    @door_logs = @door_logs.without_automatic_locking if @hide_automatic
-    @door_logs = @door_logs.order("created_at DESC").limit(3000)
+    if @person
+      @door_logs = @door_logs.for_member(@person)
+      @person_stats = MemberDoorStats.new(@person)
+    elsif @hide_automatic
+      @door_logs = @door_logs.without_automatic_locking
+    end
+    # Newest first, ties by id, so a card's two halves stay next to each other.
+    @door_logs = @door_logs.order(created_at: :desc, id: :desc).limit(3000)
 
 
     begin

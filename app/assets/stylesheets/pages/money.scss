@@ -7,7 +7,23 @@
   .log-guide { margin: var(--space-6) 0; }
   .log-guide summary { color: var(--ash); font-size: var(--text-sm); }
   .log-guide pre { font-size: 12px; line-height: 1.5; }
+  .log-guide p { font-size: var(--text-sm); max-width: 70ch; }
+  .log-keys { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2) var(--space-4); font-size: var(--text-sm); max-width: 90ch; }
+  .log-keys dt { font-family: var(--font-mono); white-space: nowrap; }
+  .log-keys dd { margin: 0; }
   table.door-log td svg.lucide { color: var(--ink-info); }
+  // Names open that member's door activity; the raw key stays small and quiet.
+  table.door-log td a { font-weight: 600; }
+  table.door-log td.mono { font-size: var(--text-xs); }
+
+  // One member's door activity, above their rows.
+  .door-person { margin-bottom: var(--space-6); }
+  .door-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); margin-bottom: var(--space-4); }
+  .door-person-name { flex: 1 1 280px; }
+  .door-person-name h2 { margin: 0 0 var(--space-2); }
+  .door-person-name .eyebrow { margin: 0; }
+  .door-person-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+  .door-person .tag svg.lucide { width: 14px; height: 14px; vertical-align: -2px; }
 
   // Remote door page.
   // Remote door access, phone first.
