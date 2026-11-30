@@ -31,8 +31,9 @@
     <%# Their latest swipe that got in, or command from the website or app. %>
     <% last_seen = shown.find { |line| line.user == @person && (line.log.key == "G" || line.log.key.include?("rem_")) } %>
     <div class="tiles">
-      <%= render StatTileComponent.new(value: last_seen ? last_seen.log.created_at.strftime("%b %-d, %Y") : "None in the log",
-            label: "Last at the door", sub: (last_seen && last_seen.meaning), tone: :headline) %>
+      <%= render StatTileComponent.new(value: last_seen ? last_seen.log.created_at.strftime("%b %-d") : "None",
+            label: "Last at the door", tone: :headline,
+            sub: (last_seen ? "#{last_seen.log.created_at.strftime('%Y, %-l:%M%P')}: #{last_seen.meaning.downcase_first}" : "Nothing in the log")) %>
       <% if @person_stats.any? %>
         <% total = @person_stats.total %>
         <%= render StatTileComponent.new(value: number_with_delimiter(total.days), label: "Days at the lab", sub: "Since #{@person_stats.years.first.year}") %>
@@ -98,16 +99,18 @@
 </p>
 <div class="table-wrap tall">
   <table class="door-log">
-    <thead><tr><th>When</th><th>What happened</th><th>Who</th><th>Raw</th></tr></thead>
+    <thead><tr><th>When</th><th>What happened</th><% unless @person %><th>Who</th><% end %><th>Raw</th></tr></thead>
     <tbody>
       <% if shown.empty? %>
-        <tr><td colspan="4"><%= render EmptyStateComponent.new(@person ? "No door activity found for #{@person.name}." : "Nothing in the log for this filter.") %></td></tr>
+        <tr><td colspan="<%= @person ? 3 : 4 %>"><%= render EmptyStateComponent.new(@person ? "No door activity found for #{@person.name}." : "Nothing in the log for this filter.") %></td></tr>
       <% end %>
       <% shown.each do |line| %>
         <tr class="<%= line.tone %>">
           <td class="nowrap"><%= line.log.created_at.strftime("%a %b %-d, %Y %-l:%M:%S%P") %></td>
           <td><% if line.icon %><%= lucide_icon line.icon %> <% end %><%= line.meaning %></td>
-          <td class="nowrap"><% if line.user %><%= door_member_link(line.user, type: @door_log_type) %><% elsif line.who %><span class="muted"><%= line.who %></span><% end %></td>
+          <% unless @person %>
+            <td class="nowrap"><% if line.user %><%= door_member_link(line.user, type: @door_log_type) %><% elsif line.who %><span class="muted"><%= line.who %></span><% end %></td>
+          <% end %>
           <td class="mono nowrap muted"><%= line.raw %></td>
         </tr>
       <% end %>
