@@ -64,7 +64,11 @@ class DoorLogPageTest < ActionDispatch::IntegrationTest
     assert_includes body, "G 6195 · g 197"
     assert_select "a[href=?]", door_logs_path(user_id: @eric.id), text: "Eric Example"
     assert_select "a[href=?]", door_logs_path(user_id: @robin.id), text: "Robin Example"
-    # The g and c halves are folded into the rows above them, not drawn alone.
+    # Inside one import the rows read in the order they happened.
+    meanings = css_select("table.door-log tbody tr td:nth-child(2)").map { |td| td.text.strip }
+    assert_equal ["Card 62976e let in", "Rear door unlocked", "PIN pad: nothing typed after the swipe", "Rear door locked"],
+                 meanings.last(4)
+    # The g and c halves are folded into the rows before them, not drawn alone.
     assert_select "table.door-log tbody tr", 9 # 11 rows, 2 halves folded
   end
 
@@ -85,6 +89,7 @@ class DoorLogPageTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Door activity for"
     assert_includes response.body, "Opened the rear door from the website"
     assert_not_includes response.body, "Robin Example"
+    assert_select "table.door-log th", text: "Who", count: 0
     assert_not_includes response.body, "Card 18737cb" # 999 * 32767 + 6195, the other card
     assert_select "a[href=?]", door_logs_path, text: /Show everyone/
     assert_select "table.door-log tbody tr", 2

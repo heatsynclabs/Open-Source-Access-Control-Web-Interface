@@ -53,14 +53,16 @@ module DoorLogsHelper
   #   user     the member it is about, when known (linked to their door activity)
   #   who      text for the Who column when there is no member (a card nobody holds)
   #   raw      the board's own key and value, both halves for a card
-  #   folded   a second half shown in the row above; not drawn on its own
+  #   folded   a second half shown in the row before it; not drawn on its own
   DoorLogLine = Struct.new(:log, :meaning, :tone, :icon, :user, :who, :raw, :folded, keyword_init: true)
 
   # Every row of the page, worked out at once: cards and names are looked up
-  # in one query each instead of one or two per row. door_logs must be newest
-  # first, as the page shows them.
+  # in one query each instead of one or two per row. door_logs come newest
+  # first; the page keeps imports newest first but shows the rows inside one
+  # import in the order they happened, so a swipe reads top to bottom: the
+  # card, the door unlocking, the PIN pad, the door locking again.
   def door_log_lines(door_logs)
-    logs = door_logs.to_a
+    logs = in_board_order(door_logs.to_a)
     highs = paired_highs(logs)
     numbers = logs.each_with_object({}) do |log, found|
       next unless %w[G D R].include?(log.key) && highs.key?(log.id)
@@ -106,15 +108,22 @@ module DoorLogsHelper
 
   private
 
+  # Rows saved within a second of each other came in one import (or one
+  # status report); turn each such run from newest-first to oldest-first.
+  def in_board_order(logs)
+    logs.chunk_while { |newer, older| (newer.created_at - older.created_at).abs < 1 }
+        .flat_map { |batch| batch.sort_by { |log| [log.created_at, log.id] } }
+  end
+
   # { upper-case row id => its high half } for each upper-case card or PIN pad
-  # row whose lower-case half sits just above it (newer, same import), plus
-  # :folded => the ids of those lower-case rows.
+  # row followed by its lower-case half (same import), plus :folded => the
+  # ids of those lower-case rows.
   def paired_highs(logs)
     highs = { folded: Set.new }
-    logs.each_cons(2) do |lower, upper|
+    logs.each_cons(2) do |upper, lower|
       next unless PAIRED_HALVES[lower.key] == upper.key
       next unless (lower.created_at - upper.created_at).abs <= 2
-      next if highs[:folded].include?(lower.id)
+      next if highs.key?(upper.id)
       highs[upper.id] = lower.data.to_i
       highs[:folded] << lower.id
     end
