@@ -66,6 +66,31 @@ class DoorLog < ActiveRecord::Base
       SQL
   end
 
+  # Every key a remote command is logged under: rem_ (website) or api_rem_
+  # (phone app) and parse_command's url_param.
+  REMOTE_KEYS = %w[rem_ api_rem_].product(%w[o1 o2 u u=1 u=2 l l=1 l=2 1 2 9]).map(&:join).freeze
+
+  # One member's rows: swipes of the cards they hold now (both halves must
+  # match, so two cards sharing a low half are never mixed up) and their remote
+  # commands. Swipes of cards they no longer hold are not found.
+  def self.for_member(user)
+    remote = sanitize_sql_array(["(door_logs.key IN (?) AND door_logs.data = ?)", REMOTE_KEYS, user.id])
+    swipes = user.cards.pluck(:card_number).filter_map do |number|
+      value = number.to_s.to_i(16)
+      next if value.zero?
+      low, high = value % DoorLogsHelper::CARD_HALF, value / DoorLogsHelper::CARD_HALF
+      sanitize_sql_array([<<~SQL.squish, { low: low, high: high }])
+        (door_logs.key IN ('G','D','R') AND door_logs.data = :low AND EXISTS (
+          SELECT 1 FROM door_logs half WHERE half.key = lower(door_logs.key) AND half.data = :high
+            AND half.created_at BETWEEN door_logs.created_at - interval '2 seconds' AND door_logs.created_at + interval '2 seconds'))
+        OR (door_logs.key IN ('g','d','r') AND door_logs.data = :high AND EXISTS (
+          SELECT 1 FROM door_logs half WHERE half.key = upper(door_logs.key) AND half.data = :low
+            AND half.created_at BETWEEN door_logs.created_at - interval '2 seconds' AND door_logs.created_at + interval '2 seconds'))
+      SQL
+    end
+    where(([remote] + swipes).join(" OR "))
+  end
+
   # Remote commands that would unlock the rear door. Refused by the remote page
   # and the phone API (HYH 2018-02-22). "u2" is the short form of "unlock-rear".
   REAR_UNLOCK_COMMANDS = %w[unlock-rear u2].freeze

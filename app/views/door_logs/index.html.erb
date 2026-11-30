@@ -3,16 +3,61 @@
   <% header.with_action { link_to "Access cards", cards_path, class: "btn" } if can? :manage, Card %>
 <% end %>
 
+<% lines = door_log_lines(@door_logs) %>
+<% shown = lines.reject(&:folded) %>
+
+<% if @person %>
+  <%# One member's door activity: who they are, their cards, their totals, then their rows below. %>
+  <section class="card door-person">
+    <div class="door-person-head">
+      <%= person_avatar(@person, 56) %>
+      <div class="door-person-name">
+        <p class="eyebrow">Door activity for</p>
+        <h2><%= link_to @person.name, user_path(@person) %></h2>
+        <div class="row-tags">
+          <%= render MemberBadgeComponent.new(@person) %>
+          <% if @person.cards.any? %>
+            <% @person.cards.each do |card| %><span class="tag mono" title="Card on file"><%= lucide_icon "id-card" %> <%= card.card_number %></span><% end %>
+          <% else %>
+            <%= render ChipComponent.new("No card on file", tone: :warn) %>
+          <% end %>
+        </div>
+      </div>
+      <div class="door-person-actions">
+        <%= link_to user_path(@person), class: "btn small" do %><%= lucide_icon "user" %> Profile<% end %>
+        <%= link_to door_logs_path(type: (@door_log_type unless @door_log_type == "all")), class: "btn small" do %><%= lucide_icon "x" %> Show everyone<% end %>
+      </div>
+    </div>
+    <%# Their latest swipe that got in, or command from the website or app. %>
+    <% last_seen = shown.find { |line| line.user == @person && (line.log.key == "G" || line.log.key.include?("rem_")) } %>
+    <div class="tiles">
+      <%= render StatTileComponent.new(value: last_seen ? last_seen.log.created_at.strftime("%b %-d, %Y") : "None in the log",
+            label: "Last at the door", sub: (last_seen && last_seen.meaning), tone: :headline) %>
+      <% if @person_stats.any? %>
+        <% total = @person_stats.total %>
+        <%= render StatTileComponent.new(value: number_with_delimiter(total.days), label: "Days at the lab", sub: "Since #{@person_stats.years.first.year}") %>
+        <%= render StatTileComponent.new(value: door_hours(total.hours), label: "Kept the lab open", sub: pluralize(total.shifts, "full shift")) %>
+        <%= render StatTileComponent.new(value: total.opened, label: "Opened the lab") %>
+        <%= render StatTileComponent.new(value: total.locked, label: "Locked up") %>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+
 <%= form_tag(nil, method: :get, id: "doorLogFilters", class: "inline-form", data: { controller: "autosubmit" }) do %>
+  <%= hidden_field_tag :user_id, @person.id if @person %>
   <div class="field">
     <%= label_tag :type, "Show" %>
     <%= select_tag :type, options_for_select(DoorLog::TYPE_OPTIONS, @door_log_type), data: { action: "autosubmit#submit" } %>
   </div>
-  <label class="check"><%= check_box_tag :hide_automatic, "1", @hide_automatic, data: { action: "autosubmit#submit" } %> Hide automatic locking</label>
-  <%= render "shared/date_range", from_label: "Lock chart from" %>
-  <%= submit_tag "Update", name: nil, class: "primary" %>
+  <% unless @person %>
+    <label class="check"><%= check_box_tag :hide_automatic, "1", @hide_automatic, data: { action: "autosubmit#submit" } %> Hide automatic locking</label>
+    <%= render "shared/date_range", from_label: "Lock chart from" %>
+    <%= submit_tag "Update", name: nil, class: "primary" %>
+  <% end %>
 <% end %>
 
+<% unless @person %>
 <%# The controller hands lock history as [milliseconds, 1 when unlocked] pairs per door. %>
 <% lock_series = [["Front door", @door_log_graph[0]], ["Rear door", @door_log_graph[1]]].map do |name, points| %>
   <% { name: name, data: points.map { |ms, open| [time_from_js(ms), open] } } %>
@@ -26,42 +71,44 @@
           library: { elements: { line: { stepped: true } }, scales: { y: { ticks: { stepSize: 1 } } } } %>
   <% end %>
 <% end %>
+<% end %>
 
 <details class="log-guide">
-  <summary>What the keys mean</summary>
-  <pre>
-Card numbers are stored in two parts: cardnum = (R + (r * 32767)), shown in hex.
-
- A  alarm armed (level)             a  added user (user number)
- C  keypad command (command)        c  second half, or checked user (0 failed, else user number)
- D  denied access (card number)     d  second half, or deleted user (user number)
- E  second                          F  privilege fail (0 wrong password, 1 too many tries, 2 not logged in)
- f  second half, or card fail (user mask)
- G  granted access (card number)    g  second half of card
- H  hour                            i  write to invalid eeprom address (user number)
- I  delete from invalid eeprom address (user number)
- L  locked (1 door 1, 2 door 2, 3 bedtime)
- M  minute                          m  alarm state (level)
- R  read tag (card number)          r  second half of tag
- Q  superuser authed (superuser)    S  auth (0 privileged mode enabled)
- s  alarm sensor (zone)             t  alarm trained (sensor value)
- T  alarm triggered (0)             U  unlocked door (1 door 1, 2 door 2, else card number)
- u  second half of card             Z  user database cleared (0)
- z  log cleared (0)
-  </pre>
+  <summary>What the raw entries mean</summary>
+  <p>The board writes a letter and a number for each thing it does. Each row of the table says it in words; the Raw column keeps the original. Door 1 is the front door, door 2 the rear.</p>
+  <dl class="log-keys">
+    <dt>G, D, R</dt><dd>A card was let in, turned away, or only read. The card number comes in two parts, G then g: number = g &times; 32767 + G. Shown here as one row.</dd>
+    <dt>C, c</dt><dd>What was typed on the PIN pad in the 5 seconds after a swipe, in the same two parts. 0 means nothing was typed (the usual case). 1 disarms the alarm, 2 arms it and locks up, 3 locks the front and unlocks the rear, 4 keeps both doors unlocked.</dd>
+    <dt>U, L</dt><dd>The board unlocked or locked a door (1 front, 2 rear), after a swipe or a command.</dd>
+    <dt>F</dt><dd>The board refused a command: 0 wrong password, 1 too many tries, 2 not logged in.</dd>
+    <dt>a, d, i, I, Z</dt><dd>Card slots changed: added, deleted (a d with no D beside it), could not add, could not delete, all cleared.</dd>
+    <dt>rem_&hellip;, api_rem_&hellip;</dt><dd>A command from the website or the phone app; the number is the member. Member 468 is the night lock, which locks up every 15 minutes from 22:00 to 08:59.</dd>
+    <dt>door_1_locked, door_2_locked</dt><dd>The lock state the board reports every 2 minutes.</dd>
+    <dt>armed, activated, alarm_2, alarm_3</dt><dd>Alarm status, reported with every status check: mode (0 off, 1 armed, 4 door chime), whether it is sounding, and whether zones 2 and 3 read tripped. The alarm has not been armed since 2013, and zones 2 and 3 have read tripped the whole time.</dd>
+    <dt>A, m, s, t, T</dt><dd>Alarm events (mode set, state, zone tripped, sensor re-learned, alarm went off). The board stopped logging most of these in 2013; T would still be logged and has not happened since 2012.</dd>
+  </dl>
 </details>
 
-<p class="count-line">The latest <%= number_with_delimiter(@door_logs.size) %> entries, newest first<%= ", without the night lock and the status reports" if @hide_automatic %>.</p>
+<p class="count-line">
+  <% if @person %>
+    <%= @person.name %>: the latest <%= number_with_delimiter(shown.size) %> entries, newest first. Swipes of the cards they hold now, and their website and phone app commands.
+  <% else %>
+    The latest <%= number_with_delimiter(shown.size) %> entries, newest first<%= ", without the night lock and the status reports" if @hide_automatic %>. Click a name for that person's door activity.
+  <% end %>
+</p>
 <div class="table-wrap tall">
   <table class="door-log">
-    <thead><tr><th>When</th><th>Key</th><th class="num">Data</th><th>What happened</th></tr></thead>
+    <thead><tr><th>When</th><th>What happened</th><th>Who</th><th>Raw</th></tr></thead>
     <tbody>
-      <% door_log_lines(@door_logs).each do |line| %>
+      <% if shown.empty? %>
+        <tr><td colspan="4"><%= render EmptyStateComponent.new(@person ? "No door activity found for #{@person.name}." : "Nothing in the log for this filter.") %></td></tr>
+      <% end %>
+      <% shown.each do |line| %>
         <tr class="<%= line.tone %>">
           <td class="nowrap"><%= line.log.created_at.strftime("%a %b %-d, %Y %-l:%M:%S%P") %></td>
-          <td class="mono"><%= line.log.key %></td>
-          <td class="num mono"><%= line.log.data %></td>
           <td><% if line.icon %><%= lucide_icon line.icon %> <% end %><%= line.meaning %></td>
+          <td class="nowrap"><% if line.user %><%= door_member_link(line.user, type: @door_log_type) %><% elsif line.who %><span class="muted"><%= line.who %></span><% end %></td>
+          <td class="mono nowrap muted"><%= line.raw %></td>
         </tr>
       <% end %>
     </tbody>
