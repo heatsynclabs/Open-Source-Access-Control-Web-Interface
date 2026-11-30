@@ -7,7 +7,10 @@ class DoorLogsController < ApplicationController
   def index
     # optional type filter; defaults to 'all' (everything but alarm/system noise)
     @door_log_type = DoorLog.valid_type?(params[:type]) ? params[:type] : 'all'
-    @door_logs = DoorLog.by_type(@door_log_type).order("created_at DESC").limit(3000)
+    @hide_automatic = params[:hide_automatic] == "1"
+    @door_logs = DoorLog.by_type(@door_log_type)
+    @door_logs = @door_logs.without_automatic_locking if @hide_automatic
+    @door_logs = @door_logs.order("created_at DESC").limit(3000)
 
 
     begin

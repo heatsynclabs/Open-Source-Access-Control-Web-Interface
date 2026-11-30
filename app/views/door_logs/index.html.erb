@@ -8,6 +8,7 @@
     <%= label_tag :type, "Show" %>
     <%= select_tag :type, options_for_select(DoorLog::TYPE_OPTIONS, @door_log_type), data: { action: "autosubmit#submit" } %>
   </div>
+  <label class="check"><%= check_box_tag :hide_automatic, "1", @hide_automatic, data: { action: "autosubmit#submit" } %> Hide automatic locking</label>
   <%= render "shared/date_range", from_label: "Lock chart from" %>
   <%= submit_tag "Update", name: nil, class: "primary" %>
 <% end %>
@@ -50,7 +51,7 @@ Card numbers are stored in two parts: cardnum = (R + (r * 32767)), shown in hex.
   </pre>
 </details>
 
-<p class="count-line">The latest <%= number_with_delimiter(@door_logs.size) %> entries, newest first.</p>
+<p class="count-line">The latest <%= number_with_delimiter(@door_logs.size) %> entries, newest first<%= ", without the night lock and the status reports" if @hide_automatic %>.</p>
 <div class="table-wrap tall">
   <table class="door-log">
     <thead><tr><th>When</th><th>Key</th><th class="num">Data</th><th>What happened</th></tr></thead>

@@ -42,6 +42,30 @@ class DoorLog < ActiveRecord::Base
     end
   end
 
+  # Rows the night lock and the board's status reports leave every few minutes,
+  # which bury the card swipes and members' commands. With hide_automatic on,
+  # the report drops:
+  #   - the lock-status reports (door_N_locked, every 2 minutes);
+  #   - remote commands sent as the after-hours lock account;
+  #   - the board's own lock (L) and privilege-fail (F) rows, unless they were
+  #     imported in the same batch as a card event (a swipe's relock stays).
+  # Card events and every member's remote command are kept.
+  STATUS_KEYS = %w[door_1_locked door_2_locked].freeze
+  BOARD_LOCK_KEYS = %w[L F].freeze
+  CARD_EVENT_KEYS = %w[G D R].freeze
+
+  def self.without_automatic_locking
+    where.not(:key => STATUS_KEYS)
+      .where.not("key LIKE ? AND COALESCE(data, -1) = ?", "%rem%", DoorLogsHelper::AUTOMATIC_LOCK_ID)
+      .where(<<~SQL.squish, BOARD_LOCK_KEYS, CARD_EVENT_KEYS)
+        door_logs.key NOT IN (?) OR EXISTS (
+          SELECT 1 FROM door_logs swipe
+          WHERE swipe.key IN (?)
+            AND swipe.created_at BETWEEN door_logs.created_at - interval '1 second'
+                                     AND door_logs.created_at + interval '1 second')
+      SQL
+  end
+
   # Remote commands that would unlock the rear door. Refused by the remote page
   # and the phone API (HYH 2018-02-22). "u2" is the short form of "unlock-rear".
   REAR_UNLOCK_COMMANDS = %w[unlock-rear u2].freeze
