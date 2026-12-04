@@ -149,6 +149,7 @@ class EventRequestsController < ApplicationController
       @event_request.reload
       activity = @event_request.log!("published", current_user)
     elsif GoogleCalendarClient.configured? && publish_to_google
+      return redirect_to(event_request_path(@event_request), notice: "It is already on the calendar.") unless @published_now
       activity = @event_request.activities.where(kind: "published").last
     else
       return redirect_to(event_request_path(@event_request), alert: ERB::Util.html_escape("It did not go on the calendar: #{@publish_error || 'no Google key is set'}."))
@@ -164,7 +165,7 @@ class EventRequestsController < ApplicationController
     return redirect_to(event_request_path(@event_request)) if @event_request.open?
     found_on_google if @event_request.approved? && !@event_request.on_calendar?
     was_on_calendar = @event_request.on_calendar?
-    if was_on_calendar && params[:removed].blank?
+    if was_on_calendar && (params[:removed].blank? || still_on_google?)
       return redirect_to(event_request_path(@event_request), alert: "It is on the calendar. Remove it in Google Calendar first, then reopen it here.")
     end
     @event_request.update!(status: @event_request.reviewer ? "in_review" : "submitted", decided_by: nil, decided_at: nil,
@@ -216,6 +217,16 @@ class EventRequestsController < ApplicationController
     Rails.logger.error("event request #{@event_request.reference}: Google lookup failed: #{e.class}: #{e.message}")
   end
 
+  # With a Google key, check the event really is gone before believing it.
+  def still_on_google?
+    return false unless GoogleCalendarClient.configured? && @event_request.google_event_id
+    event = GoogleCalendarClient.new.find_event(@event_request.google_event_id)
+    event.present? && event["status"] != "cancelled"
+  rescue StandardError => e
+    Rails.logger.error("event request #{@event_request.reference}: Google lookup failed: #{e.class}: #{e.message}")
+    false
+  end
+
   def require_reviewer
     authorize! :review, EventRequest
   end
@@ -237,9 +248,13 @@ class EventRequestsController < ApplicationController
   def publish_to_google
     entry = EventRequest::CalendarEntry.new(@event_request)
     event = GoogleCalendarClient.new.insert_event(entry.google_body)
-    @event_request.update!(google_event_id: event["id"], google_event_url: event["htmlLink"],
-                     published_at: Time.current, published_by: current_user)
-    @event_request.log!("published", current_user)
+    now = Time.current
+    # One step: if another click got here first, it already told the host.
+    @published_now = EventRequest.where(id: @event_request.id, published_at: nil)
+                                 .update_all(google_event_id: event["id"], google_event_url: event["htmlLink"], published_at: now,
+                                             published_by_id: current_user.id, updated_at: now) == 1
+    @event_request.reload
+    @event_request.log!("published", current_user) if @published_now
     true
   rescue StandardError => e
     # Any failure (Google's answer, the network, an odd reply) leaves the

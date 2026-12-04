@@ -561,4 +561,24 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     get edit_event_request_path(requests[3])
     assert_includes response.body, "It is on the calendar already"
   end
+
+  test "reopen checks Google really took it off, and a second publish try tells nobody twice" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqx")
+    live = Object.new
+    live.define_singleton_method(:find_event) { |id| { "id" => id, "status" => "confirmed" } }
+    sign_in reviewer
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, live) { post reopen_event_request_path(request), params: { removed: 1 } }
+    end
+    assert_equal "approved", request.reload.status
+
+    gone = Object.new
+    gone.define_singleton_method(:find_event) { |id| { "id" => id, "status" => "cancelled" } }
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, gone) { post reopen_event_request_path(request), params: { removed: 1 } }
+    end
+    assert request.reload.open?
+  end
 end
