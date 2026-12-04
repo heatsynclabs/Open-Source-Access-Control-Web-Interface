@@ -465,12 +465,13 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
       klass.new("1.1", code, "").tap { |r| r.instance_variable_set(:@body, body); r.instance_variable_set(:@read, true) }
     end
     token_error = reply.(Net::HTTPBadRequest, "400", { error: "invalid_grant", error_description: "Invalid JWT Signature." }.to_json)
-    assert_equal "invalid_grant: Invalid JWT Signature.", client.send(:error_text, token_error)
+    google = client.instance_variable_get(:@google)
+    assert_equal "invalid_grant: Invalid JWT Signature.", google.error_text(token_error)
     api_error = reply.(Net::HTTPForbidden, "403", { error: { code: 403, message: "Forbidden" } }.to_json)
-    assert_equal "Forbidden", client.send(:error_text, api_error)
+    assert_equal "Forbidden", google.error_text(api_error)
 
     calls = []
-    client.define_singleton_method(:request) do |verb, path, body = nil|
+    google.define_singleton_method(:request) do |verb, path, body = nil|
       calls << [verb, path, body]
       verb == :post ? reply.(Net::HTTPConflict, "409", "{}") : reply.(Net::HTTPOK, "200", { id: "hslreq1", htmlLink: "https://calendar.google.com/x" }.to_json)
     end
@@ -481,7 +482,7 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_equal "confirmed", calls.last[2][:status]
     assert_equal "New time", calls.last[2][:summary]
 
-    client.define_singleton_method(:request) { |*| reply.(Net::HTTPOK, "200", "<html>not json</html>") }
+    google.define_singleton_method(:request) { |*| reply.(Net::HTTPOK, "200", "<html>not json</html>") }
     assert_raises(GoogleCalendarClient::Error) { client.insert_event({ id: "hslreq1" }) }
   end
 

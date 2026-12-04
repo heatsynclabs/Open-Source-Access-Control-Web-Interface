@@ -59,6 +59,8 @@ says so, and the Google event has to be changed by hand too.
   (no email when there is nothing to list);
 - sends anything open more than 3 days to the backup (the "Event requests backup"
   setting, for example the Secretary), once per request, with events@ copied.
+- puts reviewers in the events@ group and takes former ones out, retrying anything
+  that failed (only with `EVENTS_GROUP` set).
 
 On production this is a Coolify scheduled task (not set up yet). Staging has no scheduled
 tasks; run it by hand there.
@@ -68,10 +70,41 @@ tasks; run it by hand there.
 | | Can |
 |---|---|
 | Anyone | propose; with the status link, follow, change, write, withdraw |
-| Event reviewer (a role an admin ticks on the member's profile) | the queue, everything on a request |
-| Admin | the same as a reviewer |
+| Event reviewer (a role an admin ticks on the member's profile) | the queue, everything on a request; gets events@ mail (below) |
+| Admin | the same as a reviewer, but is not put in events@ unless also ticked as a reviewer |
 
 Approve, decline and reopen also go in the audit log.
+
+## Reviewers and the events@ group
+
+With `EVENTS_GROUP` set, ticking **Event reviewer** on someone's profile puts their
+members-site email in that Google Group, so they get everything sent to events@.
+Unticking takes it out. A changed email moves with them, and deleting the user takes
+them out. The profile shows whether it worked; anything that failed is tried again by
+the daily check.
+
+The site only takes out an address it put in. Anyone added to the group by hand stays,
+and so does any owner or manager of the group, even if unticked (the profile says so).
+Admins can work the queue but are not added to the group unless ticked as reviewers too.
+
+Emails outside heatsynclabs.org work only if the group allows outside members: in
+Google Groups, the group's settings, "Allow members outside your organization" (the
+Workspace admin setting for groups has to allow that too). Otherwise the profile shows
+Google's refusal.
+
+Setting it up (a Workspace super admin does this once):
+
+1. In the Google Cloud project, turn on the **Admin SDK API** for the same service
+   account the calendar uses.
+2. In the Admin console, Account, Admin roles, **Groups Admin**, Admins assigned,
+   "Assign service accounts", and paste the service account's email. (Or, instead, give
+   the key domain-wide delegation for the scope
+   `https://www.googleapis.com/auth/admin.directory.group.member` and set
+   `GOOGLE_ADMIN_SUBJECT` to an admin's address.) Either way the site asks only for the
+   group membership scope, but Google lets that change membership of any group in the
+   domain, so keep the key secret.
+3. Set `EVENTS_GROUP` in Coolify. On staging, use a test group, never events@: staging
+   loads production's users, and its ticks would change the real list.
 
 ## Settings
 
@@ -81,6 +114,8 @@ Approve, decline and reopen also go in the audit log.
 | Settings page | Event requests backup | who gets requests open over 3 days. Empty: nobody (they are still marked on the list). Default `EVENTS_BACKUP_EMAIL` |
 | Coolify | `GOOGLE_CALENDAR_ID` | the calendar approved events go on |
 | Coolify | `GOOGLE_SERVICE_ACCOUNT_JSON` | a Google service account's JSON key (secret) |
+| Coolify | `EVENTS_GROUP` | the Google Group reviewers are kept in, e.g. `events@heatsynclabs.org`. Empty: managed by hand |
+| Coolify | `GOOGLE_ADMIN_SUBJECT` | only with domain-wide delegation: the admin the key acts as |
 
 ### Putting events on Google Calendar automatically
 
@@ -114,11 +149,14 @@ Calendar button is there.
 | Email | `app/mailers/event_request_mailer.rb`, `app/views/event_request_mailer/`, `app/jobs/event_request_alert_job.rb` |
 | Daily check | `app/models/event_request/daily_check.rb`, `lib/tasks/event_requests.rake` |
 | Calendar | `app/models/event_request/calendar_entry.rb`, `app/models/google_calendar_client.rb` |
-| Tests | `test/integration/event_requests_test.rb` |
+| The events@ group | `app/models/event_reviewer_group.rb`, `app/models/google_group_client.rb`, `app/jobs/event_reviewer_group_job.rb` |
+| Google sign-in | `app/models/google_service_account.rb` |
+| Tests | `test/integration/event_requests_test.rb`, `test/models/event_reviewer_group_test.rb` |
 
 Spam: a hidden field only scripts fill in; a form sent in under 4 seconds, or more than a
 day after it was loaded, is sent back to check; and 5 saved requests an hour from one
 address (forms sent back with a mistake don't count). The address is the one Cloudflare
 passes on, so the limit holds only while Cloudflare is the only way in to the site.
 Text people type is shown as text on every page, never as links or pictures.
-Migration `20261204120000` adds the two tables and the `events_reviewer` role.
+Migration `20261204120000` adds the two tables and the `events_reviewer` role;
+`20261204130000` adds what the site put in the events@ group.

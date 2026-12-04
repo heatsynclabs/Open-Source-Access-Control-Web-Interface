@@ -10,6 +10,8 @@ class EventRequest
   #    no email.
   # 3. Anything open longer than ESCALATE_AFTER goes to the backup
   #    (Setting.event_requests_backup), once per request.
+  # 4. The events@ Google Group is brought in step with the reviewer role,
+  #    retrying any change that failed (EventReviewerGroup).
   #
   # Returns a line for the task's log.
   class DailyCheck
@@ -26,7 +28,9 @@ class EventRequest
                                   .includes(:event_request).order(:created_at, :id).to_a
       EventRequestMailer.daily(open, awaiting, heard).deliver_now if open.any? || awaiting.any? || heard.any?
       escalated = escalate(open.select(&:overdue?))
-      "event requests: #{open.size} open, #{awaiting.size} awaiting the calendar, #{resent} alerts resent, #{escalated} sent to the backup"
+      group = sync_group
+      "event requests: #{open.size} open, #{awaiting.size} awaiting the calendar, #{resent} alerts resent, " \
+        "#{escalated} sent to the backup, #{group}"
     end
 
     private
@@ -37,6 +41,14 @@ class EventRequest
       missed = EventRequest.open_requests.where(alerted_at: nil).where(created_at: ...10.minutes.ago).to_a
       missed.each { |request| EventRequestAlertJob.perform_now(request.id) }
       missed.size
+    end
+
+    def sync_group
+      return "events group managed by hand" unless GoogleGroupClient.configured?
+      "#{EventReviewerGroup.sync_all} events group changes"
+    rescue GoogleGroupClient::Error => e
+      Rails.logger.error("events group: #{e.message}")
+      "events group not checked: #{e.message}"
     end
 
     def escalate(overdue)

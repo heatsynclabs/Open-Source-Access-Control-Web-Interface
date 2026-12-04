@@ -34,6 +34,11 @@ class User < ActiveRecord::Base
 
   after_create :send_new_user_email
 
+  # Event reviewers are kept in the events@ Google Group (EventReviewerGroup).
+  after_commit :sync_events_group, on: [:create, :update],
+               if: -> { saved_change_to_events_reviewer? || (saved_change_to_email? && events_group_email.present?) }
+  after_commit :forget_events_group, on: :destroy, if: -> { events_group_email.present? }
+
   def absorb_user(user_to_absorb)
     # copy all attributes except email, password, name, and anything that isn't blank on the destination
     user_to_absorb.attributes.each_pair {|k,v|
@@ -240,5 +245,15 @@ private
       end
     end
     return {:message => message, :paid => paid, :flair => flair}
+  end
+
+  private
+
+  def sync_events_group
+    EventReviewerGroupJob.perform_later(id)
+  end
+
+  def forget_events_group
+    EventReviewerGroupJob.perform_later(id, events_group_email)
   end
 end
