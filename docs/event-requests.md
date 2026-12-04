@@ -88,20 +88,22 @@ was ticked. People who were never ticked (the Board, say) stay, and so does any 
 manager of the group, even if unticked (the profile says so). Admins can work the queue
 but are not added to the group unless ticked as reviewers too.
 
-Emails outside heatsynclabs.org work only if the group allows outside members (the
-group's "Allow members outside your organization"; the Workspace setting Groups for
-Business, Sharing settings, "Group owners can allow external members" has to allow it
-too). Otherwise the profile shows Google's refusal.
+Emails outside heatsynclabs.org work only if the group is classed as external and lets
+its owners add outside members (Google's 2026 internal/external group classes: an
+internal group refuses outside members). Otherwise the profile shows Google's refusal.
+Whether Google takes a plain non-Google address (not a Gmail or Workspace account)
+through this API is not documented; try one before relying on it.
 
 Setting it up (a Workspace super admin does this once; the service account is the one
 the calendar uses):
 
-1. In the Google Cloud project, turn on the **Cloud Identity API**.
-2. Add the service account's email to the group as an **Owner**, with subscription
-   **No email**. That is the whole of its access: Google lets a group's owners manage
-   its members, so it needs no admin role and can't touch any other group. The group
-   has to allow outside members for this, because the service account's address is
-   outside heatsynclabs.org.
+1. In the Google Cloud project, turn on the **Cloud Identity API**. Make the project
+   inside the heatsynclabs.org organization, so Google counts the service account as
+   internal; then it can join the group without outside members being allowed.
+2. In the Admin console, Directory, Groups, the group, Members, add the service
+   account's full email as an **Owner**, and set it to **No email**. That is the whole
+   of its access: Google lets a group's owners manage its members, so it needs no admin
+   role and can't touch any other group.
 3. Set `EVENTS_GROUP` in Coolify. On staging, use a test group, never events@: staging
    loads production's users, and its ticks would change the real list.
 4. Run `bundle exec rails event_requests:check_google` in the app's terminal. It changes
@@ -181,7 +183,10 @@ morning), the two settings on the Settings page, and the Google settings above.
 Spam: a hidden field only scripts fill in; a form sent in under 4 seconds, or more than a
 day after it was loaded, is sent back to check; and 5 saved requests an hour from one
 address (forms sent back with a mistake don't count). The address is the one Cloudflare
-passes on, so the limit holds only while Cloudflare is the only way in to the site.
+passes on, believed only when the request really came from one of Cloudflare's addresses
+(`app/models/cloudflare_network.rb`; Cloudflare publishes the list at
+https://www.cloudflare.com/ips/ and it rarely changes). The server also answers people who
+skip Cloudflare and go straight to the lab's address; they are counted by their own address.
 Text people type is shown as text on every page, never as links or pictures.
 Migration `20261204120000` adds the two tables and the `events_reviewer` role;
 `20261204130000` adds what the site put in the events@ group.

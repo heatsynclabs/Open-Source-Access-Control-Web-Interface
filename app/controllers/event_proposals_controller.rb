@@ -22,7 +22,8 @@ class EventProposalsController < ApplicationController
   before_action :require_open, only: [:edit, :update, :withdraw]
 
   # Behind Cloudflare, remote_ip is Cloudflare's address, shared by many
-  # people; Cloudflare passes the visitor's own.
+  # people; Cloudflare passes the visitor's own, which is believed only on
+  # requests that really came from Cloudflare (CloudflareNetwork).
   rate_limit to: 30, within: 1.hour, only: :create, by: -> { visitor_ip },
              with: -> { redirect_to new_event_proposal_path, alert: "That is a lot of requests from one place. Try again in an hour, or email events@heatsynclabs.org." }
   rate_limit to: 20, within: 1.hour, only: [:reply, :update], by: -> { params[:token] },
@@ -127,9 +128,7 @@ class EventProposalsController < ApplicationController
     params.require(:event_request).permit(*FIELDS)
   end
 
-  def visitor_ip
-    request.headers["CF-Connecting-IP"].presence || request.remote_ip
-  end
+  def visitor_ip = CloudflareNetwork.visitor_ip(request)
 
   # The form carries a signed note of when it was loaded (_form.html.erb).
   def timing_problem

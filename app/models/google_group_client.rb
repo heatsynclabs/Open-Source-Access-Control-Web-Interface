@@ -34,7 +34,12 @@ class GoogleGroupClient
   def add(email)
     response = @google.request(:post, "#{API}/#{group_name}/memberships",
                                { preferredMemberKey: { id: email }, roles: [{ name: "MEMBER" }] })
-    return :added if response.is_a?(Net::HTTPSuccess)
+    if response.is_a?(Net::HTTPSuccess)
+      # The answer is an Operation, which can carry its own error.
+      error = @google.parse(response)["error"]
+      raise Error, "Google could not add #{email}: #{error['message'] || error}" if error
+      return :added
+    end
     # Google answers 409 when they are already in; check rather than trust the code.
     return :already if membership_name(email)
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}"
@@ -85,6 +90,10 @@ class GoogleGroupClient
   def membership_name(email)
     response = @google.request(:get, "#{API}/#{group_name}/memberships:lookup?memberKey.id=#{escape(email)}")
     return nil if response.code == "404"
+    # For someone not in the group Google sometimes answers 403 "Permission
+    # denied ... (or it may not exist)" instead. The group itself was found
+    # a moment ago (group_name), so that means not a member.
+    return nil if response.code == "403" && @google.error_text(response).include?("may not exist")
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
     @google.parse(response)["name"].presence
   end
