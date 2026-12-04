@@ -56,7 +56,8 @@ the rest are read straight from the environment.
 | `EVENTS_EMAIL` | default for the **Event requests to** site setting (`events@heatsynclabs.org`) | |
 | `EVENTS_BACKUP_EMAIL` | default for the **Event requests backup** site setting (empty) | |
 | `GOOGLE_CALENDAR_ID` | the calendar approved events are written to. Unset: reviewers add them with a filled-in Google link | |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | the Google service account's JSON key, shared on that one calendar only | yes |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | the Google service account's JSON key (as is, or base64 encoded): editor on that one calendar, owner of the events group | yes |
+| `EVENTS_GROUP` | the Google Group event reviewers are kept in (`events@heatsynclabs.org`; a test group on staging). Unset: managed by hand | |
 
 ## Window sign (see [The window sign](window-sign.md))
 

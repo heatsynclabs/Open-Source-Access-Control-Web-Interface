@@ -1,23 +1,21 @@
-# Adds and removes members of one Google Group (events@) through the Admin
-# SDK Directory API, so ticking "Event reviewer" on a profile puts that
+# Adds and removes members of one Google Group (events@) through the Cloud
+# Identity Groups API, so ticking "Event reviewer" on a profile puts that
 # person's email in the group and unticking takes it out
 # (EventReviewerGroup).
 #
-# Settings (all optional; without EVENTS_GROUP the group is managed by hand):
+# The service account is made an owner of that one group, which is all the
+# access it needs: Google lets a group's owners manage its members, and it
+# gets no admin role and no say over any other group.
+#
+# Settings (without EVENTS_GROUP the group is managed by hand):
 #   EVENTS_GROUP                  the group's address, e.g. events@heatsynclabs.org.
 #                                 On staging, a test group, never the real one.
 #   GOOGLE_SERVICE_ACCOUNT_JSON   the same service account key as the calendar
-#   GOOGLE_ADMIN_SUBJECT          only for a key given domain-wide delegation:
-#                                 the Workspace admin it acts as. Leave it out
-#                                 when the service account was given the
-#                                 Groups Admin role in the Admin console.
-#
-# Only the group membership scope is asked for.
 class GoogleGroupClient
   Error = GoogleServiceAccount::Error
 
-  SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member".freeze
-  API = "https://admin.googleapis.com/admin/directory/v1".freeze
+  SCOPE = "https://www.googleapis.com/auth/cloud-identity.groups".freeze
+  API = "https://cloudidentity.googleapis.com/v1".freeze
 
   def self.configured?
     group.present? && ENV["GOOGLE_SERVICE_ACCOUNT_JSON"].present?
@@ -25,39 +23,71 @@ class GoogleGroupClient
 
   def self.group = ENV["EVENTS_GROUP"].to_s.strip.downcase
 
-  def initialize(group: self.class.group, key_json: ENV["GOOGLE_SERVICE_ACCOUNT_JSON"].to_s,
-                 subject: ENV["GOOGLE_ADMIN_SUBJECT"])
+  def initialize(group: self.class.group, key_json: ENV["GOOGLE_SERVICE_ACCOUNT_JSON"].to_s)
     @group = group
-    @google = GoogleServiceAccount.new(key_json, scope: SCOPE, subject: subject)
+    @google = GoogleServiceAccount.new(key_json, scope: SCOPE)
   end
+
+  def service_account = @google.email
 
   # Adds the email as an ordinary member. Already in the group is fine.
   def add(email)
-    response = @google.request(:post, members_url, { email: email, role: "MEMBER" })
+    response = @google.request(:post, "#{API}/#{group_name}/memberships",
+                               { preferredMemberKey: { id: email }, roles: [{ name: "MEMBER" }] })
     return :added if response.is_a?(Net::HTTPSuccess)
-    return :already if response.code == "409"
+    # Google answers 409 when they are already in; check rather than trust the code.
+    return :already if membership_name(email)
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}"
   end
 
   # "OWNER", "MANAGER", "MEMBER", or nil when the email is not in the group.
   def role_of(email)
-    response = @google.request(:get, "#{members_url}/#{escape(email)}")
-    return nil if response.code == "404"
+    name = membership_name(email) or return nil
+    response = @google.request(:get, "#{API}/#{name}")
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
-    @google.parse(response)["role"]
+    roles = Array(@google.parse(response)["roles"]).map { |role| role["name"] }
+    %w[OWNER MANAGER MEMBER].find { |role| roles.include?(role) } || "MEMBER"
   end
 
   # Takes the email out. Not in the group is fine.
   def remove(email)
-    response = @google.request(:delete, "#{members_url}/#{escape(email)}")
+    name = membership_name(email) or return :absent
+    response = @google.request(:delete, "#{API}/#{name}")
     return :removed if response.is_a?(Net::HTTPSuccess)
     return :absent if response.code == "404"
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}"
   end
 
+  # For `rails event_requests:check_google`: the group is there and the
+  # service account is one of its owners.
+  def check
+    role = role_of(service_account)
+    raise Error, "#{service_account} is not in #{@group}; add it as an owner" if role.nil?
+    raise Error, "#{service_account} is a #{role.downcase} of #{@group}; make it an owner" unless role == "OWNER"
+    "#{service_account} is an owner of #{@group}"
+  end
+
   private
 
-  def members_url = "#{API}/groups/#{escape(@group)}/members"
+  # "groups/abc123": Google's name for the group, looked up once.
+  def group_name
+    @group_name ||= begin
+      response = @google.request(:get, "#{API}/groups:lookup?groupKey.id=#{escape(@group)}")
+      unless response.is_a?(Net::HTTPSuccess)
+        raise Error, "Google answered #{response.code} for #{@group}: #{@google.error_text(response)} " \
+                     "(is the service account an owner of the group?)"
+      end
+      @google.parse(response)["name"].presence or raise Error, "Google did not say which group #{@group} is"
+    end
+  end
+
+  # "groups/abc123/memberships/xyz", or nil when the email is not a member.
+  def membership_name(email)
+    response = @google.request(:get, "#{API}/#{group_name}/memberships:lookup?memberKey.id=#{escape(email)}")
+    return nil if response.code == "404"
+    raise Error, "Google answered #{response.code}: #{@google.error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
+    @google.parse(response)["name"].presence
+  end
 
   def escape(value) = ERB::Util.url_encode(value)
 end

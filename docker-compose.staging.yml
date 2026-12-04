@@ -94,10 +94,13 @@ services:
       # Event requests (docs/event-requests.md). Mail goes to Mailpit like
       # everything else here. The Google settings are empty until a key for a
       # TEST calendar is set in Coolify; never the public lab calendar.
+      # EVENTS_GROUP likewise names a TEST group, never events@: staging loads
+      # production's users, so its ticks would change the real list.
       EVENTS_EMAIL: ${EVENTS_EMAIL:-events@heatsynclabs.org}
       EVENTS_BACKUP_EMAIL: ${EVENTS_BACKUP_EMAIL:-}
       GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
       GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}
+      EVENTS_GROUP: ${EVENTS_GROUP:-}
       # Mail stays on the box
       SMTP_ADDRESS: staging-mail
       SMTP_PORT: "1025"

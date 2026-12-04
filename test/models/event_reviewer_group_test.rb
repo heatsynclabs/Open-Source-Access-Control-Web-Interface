@@ -107,10 +107,10 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     assert_includes person.events_group_note, "Not Authorized"
 
     group = FakeGroup.new
-    assert_equal 1, EventReviewerGroup.sync_all(client: group)
+    assert_equal({ added: 1 }, EventReviewerGroup.sync_all(client: group))
     assert_equal person.email.downcase, person.reload.events_group_email
     assert_nil person.events_group_note
-    assert_equal 0, EventReviewerGroup.sync_all(client: group)
+    assert_equal({}, EventReviewerGroup.sync_all(client: group))
   end
 
   test "a deleted reviewer comes out of the group" do
@@ -130,6 +130,80 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
   test "without EVENTS_GROUP nothing happens" do
     person = user(reviewer: true)
     assert_equal :off, EventReviewerGroup.sync(person)
-    assert_equal 0, EventReviewerGroup.sync_all
+    assert_equal({}, EventReviewerGroup.sync_all)
+  end
+
+  test "a key that can't be read is noted on the profile" do
+    person = user(reviewer: true)
+    ENV["EVENTS_GROUP"], ENV["GOOGLE_SERVICE_ACCOUNT_JSON"] = "events-test@example.org", "not a key"
+    assert_equal :failed, EventReviewerGroup.sync(person)
+    assert_includes person.reload.events_group_note, "is not a JSON key"
+  ensure
+    ENV.delete("EVENTS_GROUP")
+    ENV.delete("GOOGLE_SERVICE_ACCOUNT_JSON")
+  end
+
+  test "merging accounts does not carry the group address over" do
+    keeper = user(reviewer: false)
+    other = user(reviewer: false)
+    other.update_columns(events_group_email: "other@example.com", events_group_note: "x")
+    keeper.absorb_user(other)
+    assert_nil keeper.reload.events_group_email
+  end
+
+  # The real client against canned Google answers.
+  def reply(klass, code, body)
+    klass.new("1.1", code, "").tap { |r| r.instance_variable_set(:@body, body.to_json); r.instance_variable_set(:@read, true) }
+  end
+
+  def client_with(answers)
+    client = GoogleGroupClient.new(group: "events-test@example.org", key_json: { client_email: "bot@x.iam.gserviceaccount.com" }.to_json)
+    calls = []
+    client.instance_variable_get(:@google).define_singleton_method(:request) do |verb, url, body = nil|
+      calls << [verb, url, body]
+      answers.call(verb, url)
+    end
+    [client, calls]
+  end
+
+  test "the group client speaks the Cloud Identity Groups API" do
+    group = reply(Net::HTTPOK, "200", { name: "groups/g1" })
+    missing = reply(Net::HTTPNotFound, "404", { error: { message: "Not found" } })
+    member = reply(Net::HTTPOK, "200", { name: "groups/g1/memberships/m1" })
+
+    client, calls = client_with(lambda do |verb, url|
+      next group if url.include?("groups:lookup")
+      next missing if url.include?("memberships:lookup")
+      reply(Net::HTTPOK, "200", { done: true })
+    end)
+    assert_equal :added, client.add("Rae@Example.com")
+    assert_equal({ preferredMemberKey: { id: "Rae@Example.com" }, roles: [{ name: "MEMBER" }] }, calls.last[2])
+    assert calls.last[1].end_with?("/groups/g1/memberships"), calls.last[1]
+    assert_includes calls.first[1], "groupKey.id=events-test%40example.org"
+    assert_nil client.role_of("rae@example.com")
+    assert_equal :absent, client.remove("rae@example.com")
+
+    client, = client_with(lambda do |verb, url|
+      next group if url.include?("groups:lookup")
+      next member if url.include?("memberships:lookup")
+      next reply(Net::HTTPConflict, "409", { error: { message: "already exists" } }) if verb == :post
+      next reply(Net::HTTPOK, "200", { roles: [{ name: "MEMBER" }, { name: "OWNER" }] }) if verb == :get
+      reply(Net::HTTPOK, "200", { done: true })
+    end)
+    assert_equal :already, client.add("rae@example.com")
+    assert_equal "OWNER", client.role_of("rae@example.com")
+    assert_equal :removed, client.remove("rae@example.com")
+    assert_equal "bot@x.iam.gserviceaccount.com is an owner of events-test@example.org", client.check
+
+    client, = client_with(->(*) { reply(Net::HTTPForbidden, "403", { error: { message: "Permission denied" } }) })
+    error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
+    assert_includes error.message, "is the service account an owner"
+  end
+
+  test "the key can be pasted as JSON or base64" do
+    json = { client_email: "bot@x.iam.gserviceaccount.com" }.to_json
+    assert_equal "bot@x.iam.gserviceaccount.com", GoogleServiceAccount.new(json, scope: "s").email
+    assert_equal "bot@x.iam.gserviceaccount.com", GoogleServiceAccount.new(Base64.strict_encode64(json), scope: "s").email
+    assert_raises(GoogleServiceAccount::Error) { GoogleServiceAccount.new("nonsense", scope: "s") }
   end
 end

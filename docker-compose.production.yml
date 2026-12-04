@@ -55,6 +55,14 @@ services:
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_DOCUMENTS_BUCKET: ${S3_DOCUMENTS_BUCKET:-}
+      # Event requests (docs/event-requests.md). All optional: empty Google
+      # settings mean reviewers add events to the calendar by hand and the
+      # events@ group is managed by hand.
+      EVENTS_EMAIL: ${EVENTS_EMAIL:-events@heatsynclabs.org}
+      EVENTS_BACKUP_EMAIL: ${EVENTS_BACKUP_EMAIL:-}
+      GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}
+      EVENTS_GROUP: ${EVENTS_GROUP:-}
     networks:
       - door-net
       - files-net

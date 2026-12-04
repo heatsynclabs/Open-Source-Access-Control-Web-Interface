@@ -42,7 +42,7 @@ class User < ActiveRecord::Base
   def absorb_user(user_to_absorb)
     # copy all attributes except email, password, name, and anything that isn't blank on the destination
     user_to_absorb.attributes.each_pair {|k,v|
-      unless (v.nil? || k == :id || k == :email || k == :password || k == :name || k == :password_confirmation || k == :hidden || k == 'hidden' || k == :encrypted_password || !self.attributes[k].blank? )
+      unless (v.nil? || k == :id || k == :email || k == :password || k == :name || k == :password_confirmation || k == :hidden || k == 'hidden' || k == :encrypted_password || k.to_s.start_with?('events_group_') || !self.attributes[k].blank? )
         Rails.logger.info "Updating "+k.to_s+" from "+self[k].to_s
         self[k] = v
         Rails.logger.info "Updated "+k.to_s+" to "+self[k].to_s
