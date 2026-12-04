@@ -50,6 +50,12 @@ class EventRequest < ActiveRecord::Base
   scope :oldest_first, -> { order(:created_at) }
   scope :awaiting_calendar, -> { where(status: "approved", published_at: nil) }
   scope :overdue, -> { open_requests.where(created_at: ...ESCALATE_AFTER.ago) }
+  # A date still to come: the first one, or for a repeat, its end (or no end).
+  scope :still_ahead, lambda {
+    today = Time.zone.today
+    where(starts_on: today..).or(where.not(repeats: "once").where(repeat_until: nil))
+                             .or(where.not(repeats: "once").where(repeat_until: today..))
+  }
 
   normalizes :contact_email, with: ->(email) { email.strip.downcase }
   normalizes :title, :contact_name, :contact_phone, :cost_nonmember, :cost_member, :minimum_age,

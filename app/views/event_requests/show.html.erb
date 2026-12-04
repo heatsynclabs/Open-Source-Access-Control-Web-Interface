@@ -64,13 +64,13 @@
           <%= form_with url: approve_event_request_path(r), class: "form" do %>
             <div class="field wide"><%= label_tag :approve_body, "Note to the person who asked (optional)" %>
               <%= text_area_tag :body, nil, id: "approve_body", rows: 3, maxlength: 5000 %></div>
-            <%= button_tag type: "submit", class: "btn primary" do %><%= lucide_icon "check" %> Approve<% end %>
+            <%= button_tag type: "submit", class: "btn primary", data: { disable_with: "Approving..." } do %><%= lucide_icon "check" %> Approve<% end %>
             <p class="hint"><%= @google ? "It goes on the lab calendar straight away." : "Then you add it to the calendar with one button." %> They get an email either way.</p>
           <% end %>
           <%= form_with url: decline_event_request_path(r), class: "form" do %>
             <div class="field wide"><%= label_tag :decline_body, "Why not (goes to the person who asked)" %>
               <%= text_area_tag :body, nil, id: "decline_body", rows: 3, maxlength: 5000, required: true %></div>
-            <%= button_tag type: "submit", class: "btn danger" do %><%= lucide_icon "x" %> Not this time<% end %>
+            <%= button_tag type: "submit", class: "btn danger", data: { disable_with: "Sending..." } do %><%= lucide_icon "x" %> Not this time<% end %>
             <p class="hint">Be kind and say what would make it work.</p>
           <% end %>
         </div>

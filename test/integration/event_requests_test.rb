@@ -265,6 +265,13 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_includes body[:description], "Cost: $25 ($20 for members)"
     refute_includes body[:description], "ada@example.com"
     assert_includes request.activities.map(&:kind), "published"
+
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, google) { post approve_event_request_path(request) }
+    end
+    assert_equal 1, google.bodies.size
+    assert_equal 1, request.activities.where(kind: "approved").count
+    assert_equal 1, ActionMailer::Base.deliveries.count { |m| m.subject.start_with?("Your event is approved") }
   end
 
   test "a Google failure still approves and leaves the by-hand button" do
@@ -345,8 +352,19 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
 
     past = saved_request(title: "Last week")
     past.update_columns(status: "approved", starts_on: Date.current - 7, alerted_at: Time.current)
+    ended = saved_request(title: "Ended weekly")
+    ended.update_columns(status: "approved", repeats: "weekly", starts_on: Date.current - 60, repeat_until: Date.current - 1)
     EventRequest::DailyCheck.run
     assert_empty ActionMailer::Base.deliveries
+    ahead = saved_request(title: "Still weekly")
+    ahead.update_columns(status: "approved", repeats: "weekly", starts_on: Date.current - 60, repeat_until: nil)
+    EventRequest::DailyCheck.run
+    still = ActionMailer::Base.deliveries.sole.body.to_s
+    assert_includes still, "Still weekly"
+    refute_includes still, "Last week"
+    refute_includes still, "Ended weekly"
+    ahead.update_columns(status: "declined")
+    ActionMailer::Base.deliveries.clear
 
     fresh.log!("reply", fresh.contact_name, "Is the laser free that night?")
     EventRequest::DailyCheck.run
@@ -459,10 +477,54 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     event = client.insert_event({ id: "hslreq1", summary: "New time" })
     assert_equal "https://calendar.google.com/x", event["htmlLink"]
     assert_equal [:post, :put], calls.map(&:first)
+    assert calls.last[1].end_with?("/events/hslreq1"), calls.last[1]
     assert_equal "confirmed", calls.last[2][:status]
     assert_equal "New time", calls.last[2][:summary]
 
     client.define_singleton_method(:request) { |*| reply.(Net::HTTPOK, "200", "<html>not json</html>") }
     assert_raises(GoogleCalendarClient::Error) { client.insert_event({ id: "hslreq1" }) }
+  end
+
+  test "the calendar text leads with cost and sign-up, without tags" do
+    request = saved_request(description: %(Bring $5 for parts. <a href="https://elsewhere.example">More</a> Tom & Jerry.))
+    text = EventRequest::CalendarEntry.new(request).description
+    assert text.start_with?("Cost: $25 ($20 for members)"), text
+    refute_includes text, "<a"
+    assert_includes text, "Tom & Jerry"
+    event = LabCalendar::Event.new(id: "x", title: "t", description: text, location: "", starts_at: request.starts_at,
+                                   ends_at: request.ends_at, all_day: false, repeating: false)
+    assert_equal "$25", event.cost
+
+    assert_equal "&lt;b&gt;", EventRequest::CalendarEntry.new(saved_request(description: "&lt;b&gt;")).description.lines.last.strip
+  end
+
+  test "a closed request can't be taken, and a by-hand publish says nothing odd to the host" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current)
+    sign_in reviewer
+    post take_event_request_path(request)
+    assert_nil request.reload.reviewer
+    post publish_event_request_path(request), params: { by_hand: 1 }
+    post publish_event_request_path(request), params: { by_hand: 1 }
+    assert_equal 1, request.activities.where(kind: "published").count
+    mail = ActionMailer::Base.deliveries.select { |m| m.to == ["ada@example.com"] }.sole
+    refute_includes mail.body.to_s, "by hand"
+  end
+
+  test "an approval that reached Google after a timeout is found before Reopen" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current)
+    google = Object.new
+    google.define_singleton_method(:find_event) { |id| { "id" => id, "status" => "confirmed", "htmlLink" => "https://calendar.google.com/y" } }
+    sign_in reviewer
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, google) { post reopen_event_request_path(request) }
+    end
+    request.reload
+    assert_equal "approved", request.status
+    assert request.on_calendar?
+    assert_equal "https://calendar.google.com/y", request.google_event_url
   end
 end

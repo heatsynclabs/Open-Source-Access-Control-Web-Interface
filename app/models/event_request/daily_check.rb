@@ -21,7 +21,7 @@ class EventRequest
     def run
       resent = resend_alerts
       open = EventRequest.open_requests.includes(:reviewer).oldest_first.to_a
-      awaiting = EventRequest.awaiting_calendar.where("starts_on >= ? OR repeats <> 'once'", Time.zone.today).oldest_first.to_a
+      awaiting = EventRequest.awaiting_calendar.still_ahead.oldest_first.to_a
       heard = EventRequestActivity.where(kind: %w[reply edited withdrawn], created_at: HEARD_SINCE.ago..)
                                   .includes(:event_request).order(:created_at, :id).to_a
       EventRequestMailer.daily(open, awaiting, heard).deliver_now if open.any? || awaiting.any? || heard.any?

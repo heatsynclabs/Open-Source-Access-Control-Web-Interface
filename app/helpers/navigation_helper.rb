@@ -51,7 +51,8 @@ module NavigationHelper
   # section name.
   def page_title
     title = content_for?(:title) ? content_for(:title) : controller_name.humanize
-    "#{"Staging: " if staging_notice}#{title} · HeatSync Members"
+    # safe_join keeps a title that is already escaped from being escaped twice.
+    safe_join([("Staging: " if staging_notice), title, " · HeatSync Members"].compact)
   end
 
   # Text for the bar across the top of a staging copy; nil in production.

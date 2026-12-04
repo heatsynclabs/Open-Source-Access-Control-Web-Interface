@@ -8,7 +8,7 @@ class EventRequestsController < ApplicationController
   before_action :authenticate_user!
   before_action :require_reviewer
   before_action :load_request, except: :index
-  before_action :require_open, only: [:approve, :decline]
+  before_action :require_open, only: [:approve, :decline, :take, :release]
 
   TABS = {
     "open" => "Waiting",
@@ -106,13 +106,13 @@ class EventRequestsController < ApplicationController
     return redirect_to(event_request_path(@event_request), alert: "Write the message first.") if body.blank?
     claim_if_unclaimed
     activity = @event_request.log!("message", current_user, body)
-    EventRequestMailer.to_host(@event_request, activity).deliver_later
-    redirect_to event_request_path(@event_request, anchor: "history"), notice: "Sent to #{ERB::Util.html_escape(@event_request.contact_name)}."
+    notice = send_to_host(activity) ? "Sent to #{@event_request.contact_name}." : "Saved. #{MAIL_FAILED}"
+    redirect_to event_request_path(@event_request, anchor: "history"), notice: ERB::Util.html_escape(notice)
   end
 
   def approve
     claim_if_unclaimed
-    @event_request.update!(status: "approved", decided_by: current_user, decided_at: Time.current)
+    return already_decided unless decide!("approved")
     activity = @event_request.log!("approved", current_user, params[:body].to_s.strip[0, 5000])
     audit_event("event_request.approve", @event_request, "#{@event_request.reference} #{@event_request.title}")
     notice = "Approved."
@@ -121,7 +121,7 @@ class EventRequestsController < ApplicationController
     else
       notice += " Now put it on the calendar with the button below, then press Mark as on the calendar."
     end
-    EventRequestMailer.to_host(@event_request, activity).deliver_later
+    notice += " #{MAIL_FAILED}" unless send_to_host(activity)
     redirect_to event_request_path(@event_request), notice: ERB::Util.html_escape(notice)
   end
 
@@ -129,11 +129,11 @@ class EventRequestsController < ApplicationController
     body = params[:body].to_s.strip[0, 5000]
     return redirect_to(event_request_path(@event_request, anchor: "decide"), alert: "Say why, in a line or two. It goes to the person who asked.") if body.blank?
     claim_if_unclaimed
-    @event_request.update!(status: "declined", decided_by: current_user, decided_at: Time.current)
+    return already_decided unless decide!("declined")
     activity = @event_request.log!("declined", current_user, body)
     audit_event("event_request.decline", @event_request, "#{@event_request.reference} #{@event_request.title}")
-    EventRequestMailer.to_host(@event_request, activity).deliver_later
-    redirect_to event_request_path(@event_request), notice: "Declined, and the person who asked has your note."
+    sent = send_to_host(activity)
+    redirect_to event_request_path(@event_request), notice: sent ? "Declined, and the person who asked has your note." : "Declined. #{MAIL_FAILED}"
   end
 
   # Approved requests only: send it to Google now (after a failed try), or
@@ -143,15 +143,18 @@ class EventRequestsController < ApplicationController
     return redirect_to(event_request_path(@event_request), notice: "It is already on the calendar.") if @event_request.on_calendar?
 
     if params[:by_hand].present?
-      @event_request.update!(published_at: Time.current, published_by: current_user)
-      activity = @event_request.log!("published", current_user, "added by hand")
+      marked = EventRequest.where(id: @event_request.id, published_at: nil)
+                           .update_all(published_at: Time.current, published_by_id: current_user.id, updated_at: Time.current)
+      return redirect_to(event_request_path(@event_request), notice: "It is already on the calendar.") if marked.zero?
+      @event_request.reload
+      activity = @event_request.log!("published", current_user)
     elsif GoogleCalendarClient.configured? && publish_to_google
       activity = @event_request.activities.where(kind: "published").last
     else
       return redirect_to(event_request_path(@event_request), alert: ERB::Util.html_escape("It did not go on the calendar: #{@publish_error || 'no Google key is set'}."))
     end
-    EventRequestMailer.to_host(@event_request, activity).deliver_later
-    redirect_to event_request_path(@event_request), notice: "On the calendar. The person who asked has been told."
+    notice = send_to_host(activity) ? "On the calendar. The person who asked has been told." : "On the calendar. #{MAIL_FAILED}"
+    redirect_to event_request_path(@event_request), notice: notice
   end
 
   # Undo a decision (a slip of the finger, or the host fixed it). Once it is
@@ -159,6 +162,7 @@ class EventRequestsController < ApplicationController
   # (params[:removed]); this page can't remove it from Google.
   def reopen
     return redirect_to(event_request_path(@event_request)) if @event_request.open?
+    found_on_google if @event_request.approved? && !@event_request.on_calendar?
     was_on_calendar = @event_request.on_calendar?
     if was_on_calendar && params[:removed].blank?
       return redirect_to(event_request_path(@event_request), alert: "It is on the calendar. Remove it in Google Calendar first, then reopen it here.")
@@ -170,7 +174,47 @@ class EventRequestsController < ApplicationController
     redirect_to event_request_path(@event_request), notice: "Open again."
   end
 
+  MAIL_FAILED = "The email to the person who asked did not go; it is on their status page, and you can write to them again.".freeze
+
   private
+
+  # Moves an open request to its decision in one step, so two clicks (or two
+  # reviewers) can't both decide it and send two emails.
+  def decide!(status)
+    now = Time.current
+    won = EventRequest.where(id: @event_request.id, status: EventRequest::OPEN)
+                      .update_all(status: status, decided_by_id: current_user.id, decided_at: now, updated_at: now)
+    @event_request.reload
+    won == 1
+  end
+
+  def already_decided
+    redirect_to event_request_path(@event_request), alert: "Someone decided it a moment ago: #{@event_request.status_label.downcase}."
+  end
+
+  # Sent now rather than later, so a mail problem shows up on the page
+  # instead of vanishing. The message is in the history either way.
+  def send_to_host(activity)
+    EventRequestMailer.to_host(@event_request, activity).deliver_now
+    true
+  rescue StandardError => e
+    Rails.logger.error("event request #{@event_request.reference}: mail to host failed: #{e.class}: #{e.message}")
+    @event_request.log!("note", "Members site", "The email to #{@event_request.contact_name} about this did not go.")
+    false
+  end
+
+  # A Google try can time out after the event was made. Before an approved
+  # request is reopened, look for it under its fixed id, and if it is there,
+  # record it, so Reopen asks for it to be taken off first.
+  def found_on_google
+    return unless GoogleCalendarClient.configured?
+    event = GoogleCalendarClient.new.find_event(EventRequest::CalendarEntry.new(@event_request).google_id)
+    return unless event && event["status"] != "cancelled"
+    @event_request.update!(google_event_id: event["id"], google_event_url: event["htmlLink"], published_at: Time.current)
+    @event_request.log!("note", "Members site", "Found it on the Google calendar after all.")
+  rescue StandardError => e
+    Rails.logger.error("event request #{@event_request.reference}: Google lookup failed: #{e.class}: #{e.message}")
+  end
 
   def require_reviewer
     authorize! :review, EventRequest

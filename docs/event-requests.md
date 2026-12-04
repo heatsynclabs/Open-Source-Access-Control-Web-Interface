@@ -28,7 +28,9 @@ keeps reminding events@ until each one is answered.
    preview of how it will read on the calendar. They can tidy the wording with Edit
    details, write to the person who asked, or leave a note only reviewers see.
 5. **Approve or "Not this time"** (a declined request needs a line on why). The person who
-   asked gets an email either way.
+   asked gets an email either way. Emails to them go out while the page saves, so if one
+   fails the page says so and the history notes it. Two clicks or two reviewers can't both
+   decide the same request.
 6. **On the calendar.** With a Google key set (below), approving puts it on the calendar
    at once. Without one, the page has an **Add to Google Calendar** button that opens
    Google with everything filled in; the reviewer picks the lab calendar, saves, and
@@ -96,7 +98,9 @@ off and approved again), the site writes the request over it and puts it back, s
 calendar always matches the request.
 Repeats go over as a rule (every week, every 2 weeks, once a month on the same week and
 day, with an end date if given); "something else" goes over as one date and the reviewer
-sets the repeat in Google. Who asked, their email and phone never go on the calendar.
+sets the repeat in Google. Who asked, their email and phone never go on the calendar. The calendar text starts with
+the cost and sign-up lines, then the description with any tags taken out, because
+heatsynclabs.org reads the first "$" amount and sign-up link it finds.
 If Google refuses, the request is still approved, a note says why, and the Add to Google
 Calendar button is there.
 
