@@ -1,0 +1,4 @@
+<% content_for :title, "Change your request" %>
+<%= render PageHeaderComponent.new(eyebrow: "Event request #{@event_request.reference}", eyebrow_path: event_proposal_path(@event_request.public_token),
+      title: "Change your request", lead: "Change anything while it waits for an answer. The reviewers see what you changed.") %>
+<%= render "form", record: @event_request, url: event_proposal_path(@event_request.public_token), method: :patch, submit: "Save the changes", public: true %>

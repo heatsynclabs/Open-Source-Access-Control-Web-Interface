@@ -62,6 +62,9 @@ class Ability
         can :manage, PaypalCsv
       end
 
+      # Event reviewers work the event request queue (admins can too, below).
+      can :review, EventRequest if user.events_reviewer?
+
       # Admins can manage all
       if user.admin?
         can :manage, :all

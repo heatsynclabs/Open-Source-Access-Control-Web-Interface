@@ -1,0 +1,7 @@
+These event requests have waited more than 3 days without an answer. Can you take one, or find someone who will?
+<% @requests.each do |r| %>
+  <%= r.reference %>  <%= r.title %>
+      <%= when_text(r) %>. Sent <%= r.waiting_days %> days ago by <%= r.contact_name %>. <%= r.reviewer ? "Taken by #{r.reviewer.name}, no answer yet." : "Nobody has taken it." %>
+      <%= event_request_url(r) %>
+<% end %>
+You get this because you are the events backup in the members site's settings. events@ is copied.

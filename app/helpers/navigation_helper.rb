@@ -24,6 +24,9 @@ module NavigationHelper
         (NavLink.new("Payments", payments_path, %w[payments]) if can?(:create, Payment)),
         (NavLink.new("PayPal", paypal_csvs_path, %w[paypal_csvs]) if can?(:manage, PaypalCsv)),
       ]],
+      ["Events", [
+        (NavLink.new("Event requests", event_requests_path, %w[event_requests]) if can?(:review, EventRequest)),
+      ]],
       ["Admin", [
         (NavLink.new("Access cards", cards_path, %w[cards]) if can?(:manage, Card)),
         (NavLink.new("Door log", door_logs_path, %w[door_logs]) if can?(:read, DoorLog)),

@@ -1,0 +1,169 @@
+<% r = @event_request %>
+<% content_for :title, "#{r.reference} #{r.title}" %>
+<%= render PageHeaderComponent.new(eyebrow: "Event requests", eyebrow_path: event_requests_path, title: r.title) do |header| %>
+  <% header.with_action { link_to edit_event_request_path(r), class: "btn small" do %><%= lucide_icon "pencil" %> Edit details<% end } %>
+<% end %>
+
+<div class="grid side event-review">
+  <div class="stack">
+    <section class="card event-state <%= r.status %>">
+      <div class="card-head">
+        <h2><span class="mono"><%= r.reference %></span></h2>
+        <span><%= render ChipComponent.new(r.status_label, tone: r.status_tone, dot: true) %>
+          <% if r.overdue? %><%= render ChipComponent.new("Over 3 days", tone: :err) %><% end %></span>
+      </div>
+      <p>
+        Sent <%= r.created_at.strftime("%b %-d, %-l:%M %P") %><%= " (#{r.waiting_text == 'today' ? 'today' : "#{r.waiting_text} ago"})" if r.open? %>.
+        <% if r.reviewer %>Taken by <strong><%= r.reviewer == current_user ? "you" : r.reviewer.name %></strong>.<% else %>Nobody has taken it yet.<% end %>
+        <% if r.decided_by %><%= r.status == "approved" ? "Approved" : "Declined" %> by <%= r.decided_by.name %>, <%= r.decided_at.strftime("%b %-d") %>.<% end %>
+        <% unless r.alerted_at %><br><span class="event-warn">events@ has not been emailed about it yet; the daily check sends it again.</span><% end %>
+      </p>
+      <div class="actions-row">
+        <% if r.reviewer.nil? %>
+          <%= button_to "Take it", take_event_request_path(r), class: "btn primary" %>
+        <% elsif r.reviewer == current_user && r.open? %>
+          <%= button_to "Put it back in the queue", release_event_request_path(r), class: "btn" %>
+        <% elsif r.open? %>
+          <%= button_to "Take it over", take_event_request_path(r), params: { confirm: 1 }, class: "btn",
+                data: { confirm: "#{r.reviewer.name} has this one. Take it over?" } %>
+        <% end %>
+        <% if r.closed? && !r.on_calendar? %>
+          <%= button_to "Reopen", reopen_event_request_path(r), class: "btn" %>
+        <% end %>
+      </div>
+    </section>
+
+    <% if r.approved? %>
+      <section class="card event-calendar <%= 'done' if r.on_calendar? %>" id="calendar">
+        <div class="card-head"><h2>On the calendar</h2></div>
+        <% if r.on_calendar? %>
+          <p>Added <%= r.published_at.strftime("%b %-d") %> by <%= r.published_by&.name || "the site" %>.
+            <% if r.google_event_url %><%= link_to "Open it in Google Calendar", r.google_event_url, target: "_blank", rel: "noopener" %>.<% end %></p>
+        <% else %>
+          <p>Approved, but not on the calendar yet. It stays on the morning list until it is.</p>
+          <ol class="event-steps">
+            <li><%= link_to @entry.add_link, class: "btn primary", target: "_blank", rel: "noopener" do %><%= lucide_icon "calendar-plus" %> Add to Google Calendar<% end %>
+              <span class="hint">Opens Google with everything filled in. Choose the HeatSync Labs calendar there, then Save.</span></li>
+            <li><%= button_to "Mark as on the calendar", publish_event_request_path(r), params: { by_hand: 1 }, class: "btn" %>
+              <span class="hint">Tells the person who asked.</span></li>
+          </ol>
+          <% if @google %>
+            <%= button_to "Try sending it to Google again", publish_event_request_path(r), class: "btn small" %>
+          <% end %>
+        <% end %>
+      </section>
+    <% end %>
+
+    <% if r.open? %>
+      <section class="card event-decide" id="decide">
+        <div class="card-head"><h2>Decide</h2></div>
+        <div class="grid two">
+          <%= form_with url: approve_event_request_path(r), class: "form" do %>
+            <div class="field wide"><%= label_tag :approve_body, "Note to the person who asked (optional)" %>
+              <%= text_area_tag :body, nil, id: "approve_body", rows: 3, maxlength: 5000 %></div>
+            <%= button_tag type: "submit", class: "btn primary" do %><%= lucide_icon "check" %> Approve<% end %>
+            <p class="hint"><%= @google ? "It goes on the lab calendar straight away." : "Then you add it to the calendar with one button." %> They get an email either way.</p>
+          <% end %>
+          <%= form_with url: decline_event_request_path(r), class: "form" do %>
+            <div class="field wide"><%= label_tag :decline_body, "Why not (goes to the person who asked)" %>
+              <%= text_area_tag :body, nil, id: "decline_body", rows: 3, maxlength: 5000, required: true %></div>
+            <%= button_tag type: "submit", class: "btn danger" do %><%= lucide_icon "x" %> Not this time<% end %>
+            <p class="hint">Be kind and say what would make it work.</p>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+
+    <section class="card" id="sameday">
+      <div class="card-head"><h2>That day at the lab</h2><span class="muted small"><%= r.starts_on.strftime("%A %B %-d") %></span></div>
+      <% if @calendar_events.nil? %>
+        <p class="muted">The calendar could not be read just now. Check it on <%= link_to "heatsynclabs.org", LabCalendar::PUBLIC_URL, target: "_blank", rel: "noopener" %>.</p>
+      <% elsif @calendar_events.empty? && @same_day.empty? %>
+        <p>Nothing else that day.</p>
+      <% else %>
+        <ul class="event-day">
+          <% @calendar_events.each do |event| %>
+            <% clash = !event.all_day && r.overlaps?(event.starts_at, event.ends_at) %>
+            <li class="<%= 'clash' if clash %>">
+              <span class="mono"><%= event.all_day ? "all day" : "#{event.starts_at.strftime('%-l:%M %P')} to #{event.ends_at&.strftime('%-l:%M %P')}" %></span>
+              <%= event.display_title %>
+              <% if clash %><%= render ChipComponent.new("Overlaps", tone: :err) %><% end %>
+            </li>
+          <% end %>
+          <% @same_day.each do |other| %>
+            <% clash = r.overlaps?(other.starts_at, other.ends_at) %>
+            <li class="<%= 'clash' if clash %>">
+              <span class="mono"><%= other.starts_at.strftime('%-l:%M %P') %> to <%= other.ends_at.strftime('%-l:%M %P') %></span>
+              <%= link_to "#{other.reference} #{other.title}", event_request_path(other) %> <span class="muted small">(request, <%= other.status_label.downcase %>)</span>
+              <% if clash %><%= render ChipComponent.new("Overlaps", tone: :err) %><% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+      <p class="note">Requested: <%= r.starts_at.strftime("%-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_label.downcase}" if r.repeating? %>. Repeats are checked on the first date only.</p>
+    </section>
+
+    <section class="card" id="checklist">
+      <div class="card-head"><h2>Checklist</h2><span class="muted small"><%= r.checklist_done %> of <%= EventRequest::CHECKLIST.size %></span></div>
+      <%= form_with url: checklist_event_request_path(r), class: "form" do %>
+        <% EventRequest::CHECKLIST.each do |key, label| %>
+          <% done = r.checklist[key] %>
+          <div class="check">
+            <%= check_box_tag "items[]", key, done.present?, id: "check_#{key}" %>
+            <%= label_tag "check_#{key}", label %>
+            <% if done %><span class="muted small"><%= done["by"] %></span><% end %>
+          </div>
+        <% end %>
+        <div class="form-actions"><%= button_tag "Save the checklist", type: "submit", class: "btn small" %></div>
+      <% end %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>The request</h2></div>
+      <%= render "facts", r: r, contact: true %>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>Write to <%= r.contact_name %></h2></div>
+      <%= form_with url: message_event_request_path(r), class: "form" do %>
+        <div class="field wide"><%= label_tag :message_body, "Message" %><%= text_area_tag :body, nil, id: "message_body", rows: 4, maxlength: 5000, required: true %>
+          <p class="hint">Emailed to <%= r.contact_email %> and shown on their status page, signed "a reviewer". Their reply comes back to events@ and lands here.</p></div>
+        <%= button_tag type: "submit", class: "btn" do %><%= lucide_icon "send" %> Send<% end %>
+      <% end %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Note for reviewers</h2></div>
+      <%= form_with url: note_event_request_path(r), class: "form" do %>
+        <div class="field wide"><%= label_tag :note_body, "Note" %><%= text_area_tag :body, nil, id: "note_body", rows: 3, maxlength: 5000, required: true %>
+          <p class="hint">Only reviewers see notes.</p></div>
+        <%= button_tag "Save the note", type: "submit", class: "btn small" %>
+      <% end %>
+    </section>
+
+    <section class="card" id="history">
+      <div class="card-head"><h2>History</h2></div>
+      <ol class="event-history">
+        <% r.activities.each do |line| %>
+          <li class="<%= line.kind %>">
+            <p><strong><%= line.summary %></strong> <span class="muted small"><%= line.created_at.strftime("%b %-d, %-l:%M %P") %></span></p>
+            <% if line.body.present? %><div class="event-message <%= 'mono small' if %w[edited changed].include?(line.kind) %>"><%= simple_format(line.body) %></div><% end %>
+          </li>
+        <% end %>
+      </ol>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>How it will read on the calendar</h2></div>
+      <div class="event-preview">
+        <p class="event-preview-title"><%= @entry.title %></p>
+        <p class="mono small"><%= r.starts_at.strftime("%a %b %-d, %-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_label.downcase}" if r.repeating? %></p>
+        <div class="event-text"><%= simple_format(@entry.description) %></div>
+        <p class="muted small"><%= EventRequest::LOCATION %></p>
+      </div>
+      <p class="note">Who asked, their email and phone never go on the calendar. Edit details to change the wording.</p>
+    </section>
+  </div>
+</div>

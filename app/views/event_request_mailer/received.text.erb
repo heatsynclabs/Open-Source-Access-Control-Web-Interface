@@ -1,0 +1,14 @@
+Hi <%= @event_request.contact_name %>,
+
+Thanks for proposing "<%= @event_request.title %>" at HeatSync Labs. Your request is <%= @event_request.reference %>.
+
+The lab's event reviewers answer within 3 days. You can check where it is, change it while it waits, or write to the reviewers here:
+<%= event_proposal_url(@event_request.public_token) %>
+
+Keep this link: anyone with it can see and change your request.
+
+Here is what you sent:
+
+<%= render "details" %>
+
+HeatSync Labs, 108 W Main St, Mesa, Arizona

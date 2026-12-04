@@ -56,6 +56,13 @@ How to make a change, test it on staging and ship it, and how to undo one:
 `LabCalendar` (`app/models/lab_calendar*`) reads the public ICS feed on the server, keeps a fresh copy for 15 minutes and the last good copy for a week, and expands repeating events with `icalendar-recurrence`. Set `GOOGLE_CALENDAR_ICS_URL` to read a different calendar. No API key is needed.
 
 
+## Event requests
+
+`/events/propose` is a public form for anyone to propose an event; event reviewers answer
+from `/event_requests`, and events@ gets every request and a morning list of what is still
+waiting. [docs/event-requests.md](docs/event-requests.md).
+
+
 ## Analytics
 
 `/analytics` is for any signed-in member and linked in the main nav: members, door use and the calendar, as counts only, plus dues for treasurers and admins. The queries are in `app/queries/analytics`, one small class per subject, grouped in lab time with `groupdate`, and cached for 10 minutes per period.

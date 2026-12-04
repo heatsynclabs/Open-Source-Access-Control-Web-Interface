@@ -21,6 +21,12 @@ class Setting < RailsSettings::Base
   # itself (outside the DHCP pool), so it does not change.
   field :marquee_host, type: :string, default: ENV.fetch("MARQUEE_HOST", "172.22.110.185")
 
+  # Event requests (docs/event-requests.md). Every new request and the daily
+  # list of open ones go to the events list; anything open longer than
+  # EventRequest::ESCALATE_AFTER also goes to the backup, if one is set.
+  field :event_requests_to, type: :string, default: ENV.fetch("EVENTS_EMAIL", "events@heatsynclabs.org")
+  field :event_requests_backup, type: :string, default: ENV.fetch("EVENTS_BACKUP_EMAIL", "")
+
   field :analytics_code, type: :string,
         default: "<!-- insert analytics code here -->"
 

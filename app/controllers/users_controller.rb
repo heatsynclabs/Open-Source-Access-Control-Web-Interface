@@ -249,7 +249,7 @@ class UsersController < ApplicationController
     permitted = [:email, :password, :password_confirmation, :remember_me, :name, :emergency_name, :emergency_phone, :current_skills, :desired_skills, :waiver, :emergency_email, :phone, :payment_method, :orientation, :member_level, :certifications, :hidden, :marketing_source, :payee, :exit_reason, :twitter_url, :facebook_url, :github_url, :website_url, :email_visible, :phone_visible, :postal_code]
     # role flags are assignable only by admins (parity with the old
     # attr_accessible :as => :admin behavior)
-    permitted += [:admin, :instructor, :accountant] if current_user && current_user.admin?
+    permitted += [:admin, :instructor, :accountant, :events_reviewer] if current_user && current_user.admin?
     params.require(:user).permit(*permitted)
   end
 end

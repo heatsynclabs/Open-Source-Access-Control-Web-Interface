@@ -1,0 +1,330 @@
+require "test_helper"
+require "minitest/mock"
+
+# Event requests end to end: the public form, the status link, the reviewers'
+# queue, the emails, and the daily check. Google is replaced by a fake.
+class EventRequestsTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+  include ActiveJob::TestHelper
+
+  class FakeGoogle
+    attr_reader :bodies
+
+    def initialize(fail_with: nil)
+      @fail_with = fail_with
+      @bodies = []
+    end
+
+    def insert_event(body)
+      raise GoogleCalendarClient::Error, @fail_with if @fail_with
+      @bodies << body
+      { "id" => body[:id], "htmlLink" => "https://calendar.google.com/event?eid=abc" }
+    end
+  end
+
+  def member(admin: false, reviewer: false)
+    user = User.new(name: "Test Reviewer", email: "#{SecureRandom.hex(6)}@example.invalid", password: "password",
+                    orientation: Date.current - 30, postal_code: "85201", current_skills: "x",
+                    desired_skills: "x", marketing_source: "x", admin: admin, events_reviewer: reviewer)
+    user.define_singleton_method(:send_new_user_email) {}
+    user.save!
+    user
+  end
+
+  def form_fields(overrides = {})
+    {
+      contact_name: "Ada Host", contact_email: "Ada@Example.com", contact_phone: "480-555-0100",
+      title: "Intro to Soldering", starts_on: (Date.current + 14).to_s, start_time: "19:00", duration_hours: "2",
+      host_needed: "false", cost_nonmember: "25", cost_member: "20", minimum_age: "10-18", max_participants: "8",
+      description: "Make a blinky badge and learn to solder.", repeats: "once", certifies_on: "", prerequisites: "None",
+      registration_url: "https://guestlist.co/events/123",
+    }.merge(overrides)
+  end
+
+  def started(seconds_ago = 30)
+    Rails.application.message_verifier(:event_proposal).generate(Time.current.to_f - seconds_ago)
+  end
+
+  def propose(overrides = {}, started_at: started, website: nil)
+    post event_proposals_path, params: { event_request: form_fields(overrides), started: started_at, website: website }.compact
+  end
+
+  def saved_request(overrides = {})
+    request = EventRequest.new(form_fields(overrides).merge(contact_email: "ada@example.com", host_needed: false))
+    request.save!
+    request.log!("submitted", request.contact_name)
+    request
+  end
+
+  setup do
+    Rails.cache.clear
+    ActionMailer::Base.deliveries.clear
+    Setting.event_requests_to = "events@heatsynclabs.org"
+    Setting.event_requests_backup = ""
+  end
+
+  test "anyone can open the form, signed in or not, and it says hosts need not be members" do
+    get new_event_proposal_path
+    assert_response :success
+    assert_includes response.body, "You don&#39;t need to be a member to host"
+    assert_includes response.body, "Ticket cost, non-members"
+
+    sign_in member
+    get new_event_proposal_path
+    assert_includes response.body, "Test Reviewer"
+  end
+
+  test "a request is saved first, then events@ and the person who asked are emailed" do
+    assert_difference -> { EventRequest.count } => 1 do
+      assert_enqueued_with(job: EventRequestAlertJob) { propose }
+    end
+    request = EventRequest.last
+    assert_redirected_to event_proposal_path(request.public_token)
+    assert_equal "submitted", request.status
+    assert_equal "ada@example.com", request.contact_email
+    assert_equal %w[submitted], request.activities.map(&:kind)
+    assert_nil request.alerted_at
+
+    perform_enqueued_jobs
+    mails = ActionMailer::Base.deliveries
+    assert_equal [["events@heatsynclabs.org"], ["ada@example.com"]], mails.map(&:to)
+    assert_equal ["ada@example.com"], mails.first.reply_to
+    assert_includes mails.first.subject, request.reference
+    assert_includes mails.first.body.to_s, "/event_requests/#{request.id}"
+    assert_includes mails.last.body.to_s, "/events/requests/#{request.public_token}"
+    assert request.reload.alerted_at
+  end
+
+  test "if the mail server is down the request stays and is marked for the daily check" do
+    propose
+    request = EventRequest.last
+    EventRequestMailer.stub(:new_request, ->(_r) { raise IOError, "mail server down" }) do
+      perform_enqueued_jobs
+    end
+    assert_nil request.reload.alerted_at
+    assert_includes request.activities.map(&:kind), "alert_failed"
+
+    travel 1.hour do
+      EventRequest::DailyCheck.run
+    end
+    assert request.reload.alerted_at
+    assert ActionMailer::Base.deliveries.any? { |m| m.subject.start_with?("Event request #{request.reference}") }
+  end
+
+  test "the hidden field and a form sent too fast save nothing" do
+    assert_no_difference -> { EventRequest.count } do
+      propose({}, website: "http://spam.example")
+      assert_redirected_to event_proposal_sent_path
+      propose({}, started_at: started(1))
+      assert_response :unprocessable_entity
+      propose({}, started_at: "forged")
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "the public form checks its answers" do
+    assert_no_difference -> { EventRequest.count } do
+      propose({ starts_on: (Date.current - 1).to_s, start_time: "7pm", contact_phone: "", registration_url: "javascript:alert(1)" })
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Date is in the past"
+    assert_includes response.body, "Start time should be a time like 19:00"
+    assert_includes response.body, "Phone number can&#39;t be blank"
+    assert_includes response.body, "Sign-up link should start with https://"
+  end
+
+  test "the status link shows the request, takes changes while open, and hides reviewer names and notes" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(reviewer: reviewer, status: "in_review")
+    request.log!("taken", reviewer)
+    request.log!("note", reviewer, "secret reviewer note")
+
+    get event_proposal_path(request.public_token)
+    assert_response :success
+    assert_includes response.body, "Intro to Soldering"
+    assert_includes response.body, "A reviewer is looking at it"
+    refute_includes response.body, "Test Reviewer"
+    refute_includes response.body, "secret reviewer note"
+
+    patch event_proposal_path(request.public_token), params: { event_request: { start_time: "18:30" } }
+    assert_redirected_to event_proposal_path(request.public_token)
+    assert_equal "18:30", request.reload.start_time
+    assert_match "Start time: 19:00 -> 18:30", request.activities.last.body
+
+    get event_proposal_path("not-a-real-token-at-all-0000")
+    assert_response :not_found
+  end
+
+  test "the person who asked can write back and withdraw" do
+    request = saved_request
+    post reply_event_proposal_path(request.public_token), params: { body: "Can we do 6 pm instead?" }
+    perform_enqueued_jobs
+    mail = ActionMailer::Base.deliveries.last
+    assert_equal ["events@heatsynclabs.org"], mail.to
+    assert_includes mail.body.to_s, "Can we do 6 pm instead?"
+
+    post withdraw_event_proposal_path(request.public_token), params: { reason: "Moved away" }
+    assert_equal "withdrawn", request.reload.status
+    patch event_proposal_path(request.public_token), params: { event_request: { title: "Changed" } }
+    assert_redirected_to event_proposal_path(request.public_token)
+    assert_equal "Intro to Soldering", request.reload.title
+  end
+
+  test "only event reviewers and admins see the queue" do
+    get event_requests_path
+    assert_redirected_to new_user_session_path
+
+    sign_in member
+    get event_requests_path
+    assert_redirected_to root_path
+
+    sign_in member(reviewer: true)
+    get event_requests_path
+    assert_response :success
+
+    sign_in member(admin: true)
+    get event_requests_path
+    assert_response :success
+  end
+
+  test "take, check, approve and add by hand without a Google key" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    sign_in reviewer
+
+    LabCalendar.stub(:between, []) do
+      get event_requests_path
+      assert_includes response.body, request.reference
+      post take_event_request_path(request)
+      assert_equal reviewer, request.reload.reviewer
+      assert_equal "in_review", request.status
+
+      post checklist_event_request_path(request), params: { items: %w[mission cost bogus] }
+      assert_equal %w[cost mission], request.reload.checklist.keys.sort
+      assert_equal "Test Reviewer", request.checklist["mission"]["by"]
+
+      post approve_event_request_path(request), params: { body: "See you there" }
+      assert_equal "approved", request.reload.status
+      assert_equal reviewer, request.decided_by
+      refute request.on_calendar?
+      get event_request_path(request)
+      assert_includes response.body, "calendar.google.com/calendar/render?action=TEMPLATE"
+
+      post publish_event_request_path(request), params: { by_hand: 1 }
+      assert request.reload.on_calendar?
+      assert_equal reviewer, request.published_by
+    end
+
+    perform_enqueued_jobs
+    host_mails = ActionMailer::Base.deliveries.select { |m| m.to == ["ada@example.com"] }
+    assert_equal ["Your event is approved: Intro to Soldering", "Your event is on the calendar: Intro to Soldering"], host_mails.map(&:subject)
+    assert_includes host_mails.first.body.to_s, "See you there"
+    assert AuditEvent.where(event_type: "event_request.approve", target_id: request.id).exists?
+  end
+
+  test "approving with a Google key puts it on the calendar once" do
+    request = saved_request(repeats: "monthly")
+    sign_in member(reviewer: true)
+    google = FakeGoogle.new
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, google) do
+        post approve_event_request_path(request)
+      end
+    end
+    request.reload
+    assert request.on_calendar?
+    assert_equal "https://calendar.google.com/event?eid=abc", request.google_event_url
+    body = google.bodies.sole
+    assert_equal "Intro to Soldering", body[:summary]
+    assert_match(/\ARRULE:FREQ=MONTHLY;BYDAY=-?\d[A-Z]{2}\z/, body[:recurrence].first)
+    assert_includes body[:description], "Cost: $25 ($20 for members)"
+    refute_includes body[:description], "ada@example.com"
+    assert_includes request.activities.map(&:kind), "published"
+  end
+
+  test "a Google failure still approves and leaves the by-hand button" do
+    request = saved_request
+    sign_in member(reviewer: true)
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, FakeGoogle.new(fail_with: "Google answered 403: forbidden")) do
+        post approve_event_request_path(request)
+      end
+    end
+    assert_equal "approved", request.reload.status
+    refute request.on_calendar?
+    assert_match "403", flash[:notice]
+  end
+
+  test "declining needs a note for the person who asked" do
+    request = saved_request
+    sign_in member(reviewer: true)
+    post decline_event_request_path(request), params: { body: "" }
+    assert_equal "submitted", request.reload.status
+    post decline_event_request_path(request), params: { body: "That night is full; try a Tuesday?" }
+    assert_equal "declined", request.reload.status
+    perform_enqueued_jobs
+    assert_includes ActionMailer::Base.deliveries.last.body.to_s, "try a Tuesday"
+
+    post reopen_event_request_path(request)
+    assert request.reload.open?
+  end
+
+  test "someone else's request is not taken over by accident" do
+    request = saved_request
+    first = member(reviewer: true)
+    request.update!(reviewer: first, status: "in_review")
+    sign_in member(reviewer: true)
+    post take_event_request_path(request)
+    assert_equal first, request.reload.reviewer
+    post take_event_request_path(request), params: { confirm: 1 }
+    refute_equal first, request.reload.reviewer
+  end
+
+  test "the daily check lists what is waiting and sends anything over 3 days to the backup once" do
+    old = travel_to(4.days.ago) { saved_request(title: "Old one").tap { |r| r.update_columns(alerted_at: Time.current) } }
+    fresh = saved_request(title: "New one")
+    fresh.update_columns(alerted_at: Time.current)
+    Setting.event_requests_backup = "secretary@heatsynclabs.org"
+
+    EventRequest::DailyCheck.run
+    daily = ActionMailer::Base.deliveries.find { |m| m.to == ["events@heatsynclabs.org"] }
+    assert_equal "Event requests: 2 waiting, 1 over 3 days", daily.subject
+    assert_operator daily.body.to_s.index("Old one"), :<, daily.body.to_s.index("New one")
+    escalation = ActionMailer::Base.deliveries.find { |m| m.to == ["secretary@heatsynclabs.org"] }
+    assert_includes escalation.body.to_s, old.reference
+    assert_equal ["events@heatsynclabs.org"], escalation.cc
+    assert old.reload.escalated_at
+
+    ActionMailer::Base.deliveries.clear
+    EventRequest::DailyCheck.run
+    assert ActionMailer::Base.deliveries.none? { |m| m.to == ["secretary@heatsynclabs.org"] }
+
+    EventRequest.update_all(status: "declined")
+    ActionMailer::Base.deliveries.clear
+    EventRequest::DailyCheck.run
+    assert_empty ActionMailer::Base.deliveries
+  end
+
+  test "the calendar entry speaks the website's language and repeat rules" do
+    request = saved_request(starts_on: "2027-01-28", repeats: "monthly", repeat_until: "2027-06-30")
+    entry = EventRequest::CalendarEntry.new(request)
+    assert_equal "FREQ=MONTHLY;BYDAY=4TH;UNTIL=20270701T065959Z", entry.rrule
+    assert_match(/\Ahslreq[0-9a-v]+t[0-9a-v]+\z/, entry.google_id)
+    event = LabCalendar::Event.new(id: "x", title: entry.title, description: entry.description, location: "", starts_at: request.starts_at,
+                                   ends_at: request.ends_at, all_day: false, repeating: true)
+    assert_equal "$25", event.cost
+    assert_equal "https://guestlist.co/events/123", event.registration_url
+
+    request.repeats = "every_2_weeks"
+    request.repeat_until = nil
+    assert_equal "FREQ=WEEKLY;INTERVAL=2", entry.rrule
+    request.starts_on = Date.new(2027, 1, 29) # the fifth Friday
+    request.repeats = "monthly"
+    assert_equal "FREQ=MONTHLY;BYDAY=-1FR", entry.rrule
+
+    free = EventRequest::CalendarEntry.new(saved_request(cost_nonmember: "0", cost_member: ""))
+    assert_includes free.description, "Free"
+    assert_includes free.add_link, "ctz=America%2FPhoenix"
+  end
+end

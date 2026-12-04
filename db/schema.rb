@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_11_21_010000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_04_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -95,6 +95,66 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_21_010000) do
     t.datetime "updated_at", null: false
     t.index ["created_at"], name: "index_door_logs_on_created_at"
     t.index ["key"], name: "index_door_logs_on_key"
+  end
+
+  create_table "event_request_activities", force: :cascade do |t|
+    t.bigint "event_request_id", null: false
+    t.bigint "user_id"
+    t.string "actor_name", null: false
+    t.string "kind", null: false
+    t.text "body"
+    t.datetime "created_at", null: false
+    t.index ["event_request_id"], name: "index_event_request_activities_on_event_request_id"
+    t.index ["user_id"], name: "index_event_request_activities_on_user_id"
+  end
+
+  create_table "event_requests", force: :cascade do |t|
+    t.string "public_token", null: false
+    t.string "contact_name", null: false
+    t.string "contact_email", null: false
+    t.string "contact_phone"
+    t.bigint "user_id"
+    t.string "title", null: false
+    t.date "starts_on", null: false
+    t.string "start_time", null: false
+    t.decimal "duration_hours", precision: 4, scale: 2, null: false
+    t.boolean "host_needed", default: false, null: false
+    t.string "cost_nonmember"
+    t.string "cost_member"
+    t.string "minimum_age"
+    t.integer "max_participants"
+    t.text "description", null: false
+    t.text "other_info"
+    t.text "needs_from_lab"
+    t.boolean "dates_flexible", default: false, null: false
+    t.string "repeats", default: "once", null: false
+    t.date "repeat_until"
+    t.string "repeat_notes"
+    t.string "registration_url"
+    t.string "certifies_on"
+    t.string "prerequisites"
+    t.string "status", default: "submitted", null: false
+    t.bigint "reviewer_id"
+    t.datetime "taken_at"
+    t.bigint "decided_by_id"
+    t.datetime "decided_at"
+    t.jsonb "checklist", default: {}, null: false
+    t.string "google_event_id"
+    t.string "google_event_url"
+    t.datetime "published_at"
+    t.bigint "published_by_id"
+    t.datetime "alerted_at"
+    t.datetime "escalated_at"
+    t.string "submitted_ip"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["decided_by_id"], name: "index_event_requests_on_decided_by_id"
+    t.index ["public_token"], name: "index_event_requests_on_public_token", unique: true
+    t.index ["published_by_id"], name: "index_event_requests_on_published_by_id"
+    t.index ["reviewer_id"], name: "index_event_requests_on_reviewer_id"
+    t.index ["starts_on"], name: "index_event_requests_on_starts_on"
+    t.index ["status", "created_at"], name: "index_event_requests_on_status_and_created_at"
+    t.index ["user_id"], name: "index_event_requests_on_user_id"
   end
 
   create_table "ipns", force: :cascade do |t|
@@ -367,7 +427,15 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_21_010000) do
     t.boolean "phone_visible"
     t.string "postal_code"
     t.integer "oriented_by_id"
+    t.boolean "events_reviewer", default: false, null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
+
+  add_foreign_key "event_request_activities", "event_requests"
+  add_foreign_key "event_request_activities", "users"
+  add_foreign_key "event_requests", "users"
+  add_foreign_key "event_requests", "users", column: "decided_by_id"
+  add_foreign_key "event_requests", "users", column: "published_by_id"
+  add_foreign_key "event_requests", "users", column: "reviewer_id"
 end

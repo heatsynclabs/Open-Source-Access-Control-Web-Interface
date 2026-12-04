@@ -1,0 +1,58 @@
+// Event requests: the public form and status page (event_proposals), and the
+// reviewers' queue and request page (event_requests).
+@layer pages {
+  // ---------------------------------------------------------- the form
+  .event-propose { display: grid; gap: var(--space-8); align-items: start; }
+  @media (min-width: 1100px) { .event-propose { grid-template-columns: minmax(0, 1fr) 320px; } .event-aside { position: sticky; top: var(--space-6); } }
+  .event-form { max-width: none; }
+  .event-aside h2 { font-size: var(--text-lg); }
+  .event-choices { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); .check { margin-bottom: 0; } }
+  // The field only scripts fill in.
+  .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+  .event-steps { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-3); font-size: var(--text-sm); }
+  .event-steps .hint { display: block; margin-top: var(--space-1); }
+  .event-steps form { display: inline; }
+
+  // ---------------------------------------------------------- status
+  .event-state { border-left: 6px solid var(--steel-hi); }
+  .event-state.submitted { border-left-color: var(--hazard-deep); }
+  .event-state.in_review { border-left-color: var(--info); }
+  .event-state.approved { border-left-color: var(--live); }
+  .event-state.declined { border-left-color: var(--fault); }
+  .event-state-label { margin: 0 0 var(--space-3); }
+  .event-state .actions-row { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); form { display: inline; } }
+  .event-warn { color: var(--ink-warn); font-weight: 600; }
+
+  .event-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+  .event-history li { border-left: 3px solid var(--steel-hi); padding-left: var(--space-3); p { margin: 0; } }
+  .event-history li:is(.message, .reply, .approved, .declined) { border-left-color: var(--hazard); }
+  .event-history li.note { border-left-color: var(--info); }
+  .event-message { margin-top: var(--space-2); font-size: var(--text-sm); overflow-wrap: anywhere; p { margin: 0 0 var(--space-2); } }
+
+  .event-sub { font-size: var(--text-sm); margin: var(--space-5) 0 var(--space-2); text-transform: uppercase; letter-spacing: var(--tracking-ui); color: var(--ash); font-family: var(--font-ui); }
+  .event-text { font-size: var(--text-sm); overflow-wrap: anywhere; p { margin: 0 0 var(--space-2); } }
+
+  // ---------------------------------------------------------- queue
+  .event-counts { margin-bottom: var(--space-6); }
+  .event-queue .event-ref { font-weight: 600; color: var(--accent-text); }
+  .event-queue li.overdue { box-shadow: inset 6px 0 0 var(--fault); }
+  .event-queue .row-end { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); form { display: inline; } }
+  .event-queue .age { white-space: nowrap; }
+  @media (max-width: 640px) { .event-queue .row-end { align-items: flex-start; } }
+
+  // ---------------------------------------------------------- request page
+  .event-review form.form { max-width: none; }
+  .event-decide .grid.two { gap: var(--space-6); }
+  .event-decide form { display: grid; gap: var(--space-2); align-content: start; .field { margin-bottom: 0; } button { justify-self: start; } }
+  .event-calendar { border-left: 6px solid var(--hazard-deep); }
+  .event-calendar.done { border-left-color: var(--live); }
+  .event-day { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+  .event-day li { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-3); border: 1px solid var(--steel); }
+  .event-day li.clash { border-color: var(--fault); }
+  .event-day .mono { color: var(--ash); min-width: 13ch; }
+  .event-preview { border: 2px dashed var(--steel-hi); padding: var(--space-4); }
+  .event-preview-title { font-family: var(--font-display); font-weight: 800; font-size: var(--text-lg); margin: 0 0 var(--space-1); text-transform: uppercase; }
+  #checklist .check { flex-wrap: wrap; }
+  #checklist .check .muted { margin-left: auto; }
+}

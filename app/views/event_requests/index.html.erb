@@ -1,0 +1,49 @@
+<% content_for :title, "Event requests" %>
+<%= render PageHeaderComponent.new(eyebrow: "Events", title: "Event requests",
+      lead: "Everything proposed on the public form. Take one to put your name on it, and answer within 3 days. events@ gets each new request and, every morning, the list of what is still waiting.") do |header| %>
+  <% header.with_action { link_to "The public form", new_event_proposal_path, class: "btn small" } %>
+<% end %>
+
+<div class="grid three event-counts">
+  <%= render StatTileComponent.new(label: "Waiting", value: @counts["open"]) %>
+  <%= render StatTileComponent.new(label: "Over 3 days", value: @counts["overdue"]) %>
+  <%= render StatTileComponent.new(label: "Approved, not on the calendar", value: @counts["calendar"]) %>
+</div>
+
+<nav class="tabs" aria-label="Which requests">
+  <% EventRequestsController::TABS.each do |key, label| %>
+    <%= link_to label, event_requests_path(tab: key), class: ("on" if @tab == key), "aria-current": ("page" if @tab == key) %>
+  <% end %>
+</nav>
+
+<% if @requests.empty? %>
+  <%= render EmptyStateComponent.new(@tab == "open" ? "Nothing is waiting. New requests show up here and in events@." : "None here.") %>
+<% else %>
+  <ul class="row-list event-queue">
+    <% @requests.each do |r| %>
+      <li class="<%= 'overdue' if r.overdue? %>">
+        <div class="row-item">
+          <span class="event-ref mono"><%= r.reference %></span>
+          <div class="row-main">
+            <div class="row-title">
+              <%= link_to r.title, event_request_path(r) %>
+              <%= render ChipComponent.new(r.status_label, tone: r.status_tone) %>
+              <% if r.overdue? %><%= render ChipComponent.new("Over 3 days", tone: :err) %><% end %>
+              <% if r.repeating? %><span class="tag"><%= r.repeats_label %></span><% end %>
+              <% if r.paid? %><span class="tag">Paid</span><% end %>
+            </div>
+            <div class="row-sub">
+              <%= r.starts_at ? r.starts_at.strftime("%a %b %-d, %-l:%M %P") : r.starts_on %>. From <%= r.contact_name %>. <%= r.reviewer ? "Taken by #{r.reviewer.name}." : "Nobody has taken it." %>
+            </div>
+          </div>
+          <div class="row-end">
+            <span class="age"><%= r.open? ? (r.waiting_days.zero? ? "Sent today" : "#{r.waiting_text} waiting") : r.created_at.strftime("%b %-d") %></span>
+            <% if r.open? && r.reviewer.nil? %>
+              <%= button_to "Take", take_event_request_path(r), class: "btn small" %>
+            <% end %>
+          </div>
+        </div>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

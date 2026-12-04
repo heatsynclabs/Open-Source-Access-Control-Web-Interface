@@ -1,0 +1,29 @@
+en:
+  activerecord:
+    models:
+      event_request: "event request"
+    attributes:
+      event_request:
+        contact_name: "Your name"
+        contact_email: "Email"
+        contact_phone: "Phone number"
+        title: "Workshop title"
+        starts_on: "Date"
+        start_time: "Start time"
+        duration_hours: "Duration"
+        host_needed: "Host needed"
+        cost_nonmember: "Ticket cost, non-members"
+        cost_member: "Ticket cost, members"
+        minimum_age: "Minimum age"
+        max_participants: "Maximum number of participants"
+        description: "Description"
+        other_info: "Other important information"
+        needs_from_lab: "Needs from HeatSync"
+        dates_flexible: "Dates and times are flexible"
+        repeats: "Repeats"
+        repeat_until: "Repeats until"
+        repeat_notes: "About the repeat"
+        registration_url: "Sign-up link"
+        certifies_on: "Certifies on"
+        prerequisites: "Prerequisite"
+        status: "Status"
