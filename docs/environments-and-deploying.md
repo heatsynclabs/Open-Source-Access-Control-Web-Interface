@@ -27,8 +27,9 @@ A push to GitHub sends a webhook to Coolify. Coolify rebuilds the app whose bran
 A build takes 2 to 5 minutes, and the site is briefly unavailable while the new container
 starts.
 
-Deploys do **not** run database migrations. A change that needs one must have it run by
-hand on production.
+Production deploys do **not** run database migrations; a change that needs one must have
+it run by hand on production. Staging runs any pending migration itself each time it starts
+(`RUN_MIGRATIONS=on` in its compose file), because its database is replaced on every deploy.
 
 ## Making a change, testing it, shipping it
 
