@@ -1,0 +1,67 @@
+<% r = @event_request %>
+<% content_for :title, "Event request #{r.reference}" %>
+<%= render PageHeaderComponent.new(eyebrow: "Event request #{r.reference}", title: r.title,
+      lead: "Keep this page's link: anyone with it can see and change this request.") %>
+
+<div class="grid side event-status">
+  <div class="stack">
+    <section class="card event-state <%= r.status %>">
+      <p class="event-state-label"><%= render ChipComponent.new(r.status_label, tone: r.status_tone, dot: true) %></p>
+      <% case r.status when "submitted" %>
+        <p>It's in the queue. A reviewer answers within 3 days of <%= r.created_at.strftime("%b %-d") %>.</p>
+      <% when "in_review" %>
+        <p>A reviewer is looking at it. They may write to you here and by email.</p>
+      <% when "approved" %>
+        <% if r.on_calendar? %>
+          <p>It's on the <%= link_to "lab calendar", LabCalendar::PUBLIC_URL %>. To change it now, write to the reviewers below.</p>
+        <% else %>
+          <p>Approved. It goes on the lab calendar shortly.</p>
+        <% end %>
+      <% when "declined" %>
+        <p>The reviewers can't put it on the calendar as it stands. Their note is below. You're welcome to write back or send a new request.</p>
+      <% when "withdrawn" %>
+        <p>You withdrew it. <%= link_to "Propose another event", new_event_proposal_path %>.</p>
+      <% end %>
+      <% if r.open? %>
+        <div class="actions-row"><%= link_to edit_event_proposal_path(r.public_token), class: "btn" do %><%= lucide_icon "pencil" %> Change the request<% end %></div>
+      <% end %>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Write to the reviewers</h2></div>
+      <%= form_with url: reply_event_proposal_path(r.public_token), class: "form" do %>
+        <div class="field wide"><%= label_tag :body, "Message" %><%= text_area_tag :body, nil, rows: 4, maxlength: 5000, required: true %>
+          <p class="hint">It goes to events@ and stays on this page.</p></div>
+        <div class="form-actions"><%= button_tag type: "submit", class: "btn primary" do %><%= lucide_icon "send" %> Send<% end %></div>
+      <% end %>
+    </section>
+
+    <section class="card" id="history">
+      <div class="card-head"><h2>What has happened</h2></div>
+      <ol class="event-history">
+        <% @lines.each do |line| %>
+          <li class="<%= line.kind %>">
+            <p><strong><%= line.summary(show_names: false) %></strong> <span class="muted small"><%= line.created_at.strftime("%b %-d, %-l:%M %P") %></span></p>
+            <% if line.body.present? && line.kind != "edited" %><div class="event-message"><%= simple_format(line.body) %></div><% end %>
+          </li>
+        <% end %>
+      </ol>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>What you asked for</h2></div>
+      <%= render "event_requests/facts", r: r, contact: false %>
+    </section>
+    <% if r.open? %>
+      <section class="card">
+        <div class="card-head"><h2>Can't do it after all?</h2></div>
+        <%= form_with url: withdraw_event_proposal_path(r.public_token), class: "form" do %>
+          <div class="field wide"><%= label_tag :reason, "Anything the reviewers should know (optional)" %><%= text_field_tag :reason, nil, maxlength: 2000 %></div>
+          <%= button_tag "Withdraw the request", type: "submit", class: "btn danger", data: { confirm: "Withdraw this request?" } %>
+        <% end %>
+      </section>
+    <% end %>
+  </div>
+</div>

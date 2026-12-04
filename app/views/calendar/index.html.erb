@@ -1,6 +1,7 @@
 <% content_for :title, "Calendar" %>
 <% content_for :main_class, "wide" %>
 <%= render PageHeaderComponent.new(eyebrow: "HeatSync Labs", title: "Calendar", lead: "The lab's full event calendar, the same one on heatsynclabs.org.") do |header| %>
+  <% header.with_action { link_to "Propose an event", new_event_proposal_path, class: "btn small primary" } %>
   <% header.with_action { link_to "Open on heatsynclabs.org", LabCalendar::PUBLIC_URL, target: "_blank", rel: "noopener", class: "btn small" } %>
 <% end %>
 

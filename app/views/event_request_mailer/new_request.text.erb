@@ -1,0 +1,8 @@
+New event request <%= @event_request.reference %>, from <%= @event_request.contact_name %> (<%= @event_request.contact_email %><%= ", #{@event_request.contact_phone}" if @event_request.contact_phone %>).
+
+Take it or answer it here (event reviewers):
+<%= event_request_url(@event_request) %>
+
+<%= render "details" %>
+
+Replying to this email writes to <%= @event_request.contact_name %>. Use the link above to approve it, so the queue knows it is done.

@@ -37,6 +37,7 @@
     <%= link_to "heatsynclabs.org", "https://www.heatsynclabs.org" %>
     <%= link_to "Wiki", "https://wiki.heatsynclabs.org" %>
     <%= link_to "Calendar", LabCalendar::PUBLIC_URL %>
+    <%= link_to "Propose an event", new_event_proposal_path %>
     <%= link_to "Space API", space_api_path %>
   </footer>
 <%= raw Setting.analytics_code if Setting.present? %>

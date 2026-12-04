@@ -1,0 +1,6 @@
+<%= @event_request.contact_name %> wrote about <%= @event_request.reference %>, "<%= @event_request.title %>":
+
+<%= @activity.body %>
+
+The request and its history: <%= event_request_url(@event_request) %>
+Replying to this email writes to <%= @event_request.contact_name %>.

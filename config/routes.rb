@@ -122,6 +122,33 @@ Dooraccess::Application.routes.draw do
     post 'restart' => :restart
   end
 
+  # Event requests (docs/event-requests.md). Proposing is public: anyone can
+  # ask, member or not. The status link carries a long random token.
+  scope 'events', controller: 'event_proposals' do
+    get 'propose' => :new, :as => :new_event_proposal
+    post 'propose' => :create, :as => :event_proposals
+    get 'propose/sent' => :sent, :as => :event_proposal_sent
+    get 'requests/:token' => :show, :as => :event_proposal
+    get 'requests/:token/edit' => :edit, :as => :edit_event_proposal
+    patch 'requests/:token' => :update
+    post 'requests/:token/reply' => :reply, :as => :reply_event_proposal
+    post 'requests/:token/withdraw' => :withdraw, :as => :withdraw_event_proposal
+  end
+  # The reviewers' queue.
+  resources :event_requests, only: [:index, :show, :edit, :update] do
+    member do
+      post :take
+      post :release
+      post :checklist
+      post :note
+      post :message
+      post :approve
+      post :decline
+      post :publish
+      post :reopen
+    end
+  end
+
   match 'more_info' => 'home#more_info', via: [:get, :post]
   root :to => "home#index"
 end

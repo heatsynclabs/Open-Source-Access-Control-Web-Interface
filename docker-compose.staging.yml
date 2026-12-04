@@ -88,6 +88,13 @@ services:
       DOOR_DOORS: ${DOOR_DOORS:-1,2}
       DOOR_ACCESS_URL: ${DOOR_ACCESS_URL:-http://127.0.0.1:9}
       DOOR_ACCESS_PASSWORD: ${DOOR_ACCESS_PASSWORD}
+      # Event requests (docs/event-requests.md). Mail goes to Mailpit like
+      # everything else here. The Google settings are empty until a key for a
+      # TEST calendar is set in Coolify; never the public lab calendar.
+      EVENTS_EMAIL: ${EVENTS_EMAIL:-events@heatsynclabs.org}
+      EVENTS_BACKUP_EMAIL: ${EVENTS_BACKUP_EMAIL:-}
+      GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}
       # Mail stays on the box
       SMTP_ADDRESS: staging-mail
       SMTP_PORT: "1025"

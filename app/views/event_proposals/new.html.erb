@@ -1,0 +1,18 @@
+<% content_for :title, "Propose an event" %>
+<%= render PageHeaderComponent.new(eyebrow: "HeatSync Labs", title: "Propose an event",
+      lead: "Anyone can propose a class, workshop, meetup or open night at the lab. You don't need to be a member to host. The lab's event reviewers answer within 3 days, and you can follow your request on a page of its own.") %>
+
+<div class="event-propose">
+  <%= render "form", record: @event_request, url: event_proposals_path, method: :post, submit: "Send the request", public: true %>
+
+  <aside class="card event-aside">
+    <h2>How it goes</h2>
+    <ol class="event-steps">
+      <li><strong>You send this form.</strong> You get an email with a reference number and a link to follow it.</li>
+      <li><strong>A reviewer takes it.</strong> They check the calendar for clashes and may write to ask something.</li>
+      <li><strong>You hear back within 3 days.</strong> If it's a yes, it goes on the <%= link_to "lab calendar", LabCalendar::PUBLIC_URL %> and heatsynclabs.org.</li>
+    </ol>
+    <p class="note">A class post states what people make or learn, whether it certifies anyone on a tool, the prerequisite and the cost, so the form asks for each.</p>
+    <p class="note">Questions: <a href="mailto:events@heatsynclabs.org">events@heatsynclabs.org</a></p>
+  </aside>
+</div>

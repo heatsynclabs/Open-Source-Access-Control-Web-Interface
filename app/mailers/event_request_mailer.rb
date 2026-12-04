@@ -1,0 +1,65 @@
+# Mail about event requests (docs/event-requests.md). Plain text, so it reads
+# the same in every mail client and through the events@ Google Group.
+#
+# To events@ (Setting.event_requests_to): each new request, each reply from
+# the person who asked, and the daily list. Replies to those go to the person
+# who asked. To the person who asked: the receipt with their status link, and
+# anything a reviewer sends them. Replies to those go to events@.
+class EventRequestMailer < ActionMailer::Base
+  default from: "HeatSync Labs events <no-reply@heatsynclabs.org>"
+
+  def new_request(request)
+    @event_request = request
+    mail(to: events_list, reply_to: request.contact_email,
+         subject: "Event request #{request.reference}: #{request.title}, #{when_text(request)}")
+  end
+
+  def received(request)
+    @event_request = request
+    mail(to: request.contact_email, reply_to: events_list,
+         subject: "We got your event request (#{request.reference})")
+  end
+
+  # A reviewer's message, approval or "not this time", to the person who asked.
+  def to_host(request, activity)
+    @event_request = request
+    @activity = activity
+    subject = case activity.kind
+              when "approved" then "Your event is approved: #{request.title}"
+              when "published" then "Your event is on the calendar: #{request.title}"
+              when "declined" then "About your event request: #{request.title}"
+              else "About your event request #{request.reference}"
+              end
+    mail(to: request.contact_email, reply_to: events_list, subject: subject)
+  end
+
+  def host_reply(request, activity)
+    @event_request = request
+    @activity = activity
+    mail(to: events_list, reply_to: request.contact_email,
+         subject: "#{request.contact_name} replied about #{request.reference}: #{request.title}")
+  end
+
+  def daily(open_requests, awaiting_calendar)
+    @open = open_requests
+    @awaiting = awaiting_calendar
+    @overdue = open_requests.select(&:overdue?)
+    count = @open.size + @awaiting.size
+    mail(to: events_list, subject: "Event requests: #{count} waiting#{", #{@overdue.size} over 3 days" if @overdue.any?}")
+  end
+
+  def escalation(requests, to)
+    @requests = requests
+    mail(to: to, cc: events_list,
+         subject: "Event requests open over 3 days: #{requests.size} need someone")
+  end
+
+  helper_method def when_text(request)
+    text = request.starts_at ? request.starts_at.strftime("%a %b %-d, %-l:%M %P") : request.starts_on.to_s
+    request.repeating? ? "#{text} (#{request.repeats_label.downcase})" : text
+  end
+
+  private
+
+  def events_list = Setting.event_requests_to.presence || "events@heatsynclabs.org"
+end

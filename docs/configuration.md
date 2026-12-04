@@ -49,6 +49,15 @@ the rest are read straight from the environment.
 | `S3_DOCUMENTS_BUCKET` | signed waivers (`members-waivers`); empty means the same bucket as photos | |
 | `S3_KEY`, `S3_SECRET` | the access key for the store | yes |
 
+## Event requests (see [Event requests](event-requests.md))
+
+| Setting | Meaning | Secret |
+|---|---|---|
+| `EVENTS_EMAIL` | default for the **Event requests to** site setting (`events@heatsynclabs.org`) | |
+| `EVENTS_BACKUP_EMAIL` | default for the **Event requests backup** site setting (empty) | |
+| `GOOGLE_CALENDAR_ID` | the calendar approved events are written to. Unset: reviewers add them with a filled-in Google link | |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | the Google service account's JSON key, shared on that one calendar only | yes |
+
 ## Window sign (see [The window sign](window-sign.md))
 
 | Setting | Meaning | Secret |

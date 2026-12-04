@@ -1,0 +1,17 @@
+<% if @overdue.any? %>Over 3 days without an answer: <%= @overdue.size %>. These go first.
+
+<% end %><% if @open.any? %>Waiting for an answer (oldest first):
+<% @open.each do |r| %>
+  <%= r.reference %>  <%= r.title %>
+      <%= when_text(r) %>. Sent <%= r.waiting_days %> <%= "day".pluralize(r.waiting_days) %> ago by <%= r.contact_name %>. <%= r.reviewer ? "Taken by #{r.reviewer.name}." : "Nobody has taken it." %><%= " OVER 3 DAYS." if r.overdue? %>
+      <%= event_request_url(r) %>
+<% end %>
+<% end %><% if @awaiting.any? %>
+Approved but not on the calendar yet:
+<% @awaiting.each do |r| %>
+  <%= r.reference %>  <%= r.title %>, <%= when_text(r) %>
+      <%= event_request_url(r) %>
+<% end %>
+<% end %>
+The whole queue: <%= event_requests_url %>
+This list comes every morning while anything is waiting.
