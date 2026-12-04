@@ -7,6 +7,7 @@ Hi <%= @event_request.contact_name %>,
 <% end %><% if @activity.body.present? %>
 <%= @activity.body %>
 <% end %>
+
 Your request, and a box to write back: <%= event_proposal_url(@event_request.public_token) %>
 You can also just reply to this email.
 

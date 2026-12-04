@@ -115,6 +115,15 @@ class EventRequest < ActiveRecord::Base
     value.to_s.strip.match?(%r{\A(\$?\s*0+(\.0+)?|free|none|no charge|n/?a)?\z}i)
   end
 
+  # The label inside a sentence: "every week, until Dec 31, 2027".
+  def repeats_phrase
+    label = repeats_label
+    label[0].downcase + label[1..]
+  end
+
+  # Its date has gone by (the first date, for a repeat).
+  def date_passed? = starts_on.present? && starts_on < Time.zone.today
+
   def paid?
     [cost_nonmember, cost_member].any? { |cost| !self.class.free_cost?(cost) }
   end

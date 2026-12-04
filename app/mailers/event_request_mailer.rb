@@ -67,7 +67,7 @@ class EventRequestMailer < ActionMailer::Base
 
   helper_method def when_text(request)
     text = request.starts_at ? request.starts_at.strftime("%a %b %-d, %-l:%M %P") : request.starts_on.to_s
-    request.repeating? ? "#{text} (#{request.repeats_label.downcase})" : text
+    request.repeating? ? "#{text} (#{request.repeats_phrase})" : text
   end
 
   private

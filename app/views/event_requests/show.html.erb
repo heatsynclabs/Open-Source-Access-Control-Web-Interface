@@ -16,6 +16,7 @@
         Sent <%= r.created_at.strftime("%b %-d, %-l:%M %P") %><%= " (#{r.waiting_text == 'today' ? 'today' : "#{r.waiting_text} ago"})" if r.open? %>.
         <% if r.reviewer %>Taken by <strong><%= r.reviewer == current_user ? "you" : r.reviewer.name %></strong>.<% else %>Nobody has taken it yet.<% end %>
         <% if r.decided_by %><%= r.status == "approved" ? "Approved" : "Declined" %> by <%= r.decided_by.name %>, <%= r.decided_at.strftime("%b %-d") %>.<% end %>
+        <% if r.open? && r.date_passed? %><br><span class="event-warn">Its date has passed. Ask for a new date with Edit details, or answer Not this time.</span><% end %>
         <% if r.open? && r.alerted_at.nil? %><br><span class="event-warn">events@ has not been emailed about it yet; the daily check sends it again.</span><% end %>
       </p>
       <div class="actions-row">
@@ -103,7 +104,7 @@
           <% end %>
         </ul>
       <% end %>
-      <p class="note">Requested: <%= r.starts_at.strftime("%-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_label.downcase}" if r.repeating? %>. Repeats are checked on the first date only.</p>
+      <p class="note">Requested: <%= r.starts_at.strftime("%-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_phrase}" if r.repeating? %>. Repeats are checked on the first date only.</p>
     </section>
 
     <section class="card" id="checklist">
@@ -162,7 +163,7 @@
       <div class="card-head"><h2>How it will read on the calendar</h2></div>
       <div class="event-preview">
         <p class="event-preview-title"><%= @entry.title %></p>
-        <p class="mono small"><%= r.starts_at.strftime("%a %b %-d, %-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_label.downcase}" if r.repeating? %></p>
+        <p class="mono small"><%= r.starts_at.strftime("%a %b %-d, %-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_phrase}" if r.repeating? %></p>
         <div class="event-text"><%= simple_format(h(@entry.description)) %></div>
         <p class="muted small"><%= EventRequest::LOCATION %></p>
       </div>
