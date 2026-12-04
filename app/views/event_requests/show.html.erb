@@ -16,10 +16,10 @@
         Sent <%= r.created_at.strftime("%b %-d, %-l:%M %P") %><%= " (#{r.waiting_text == 'today' ? 'today' : "#{r.waiting_text} ago"})" if r.open? %>.
         <% if r.reviewer %>Taken by <strong><%= r.reviewer == current_user ? "you" : r.reviewer.name %></strong>.<% else %>Nobody has taken it yet.<% end %>
         <% if r.decided_by %><%= r.status == "approved" ? "Approved" : "Declined" %> by <%= r.decided_by.name %>, <%= r.decided_at.strftime("%b %-d") %>.<% end %>
-        <% unless r.alerted_at %><br><span class="event-warn">events@ has not been emailed about it yet; the daily check sends it again.</span><% end %>
+        <% if r.open? && r.alerted_at.nil? %><br><span class="event-warn">events@ has not been emailed about it yet; the daily check sends it again.</span><% end %>
       </p>
       <div class="actions-row">
-        <% if r.reviewer.nil? %>
+        <% if r.open? && r.reviewer.nil? %>
           <%= button_to "Take it", take_event_request_path(r), class: "btn primary" %>
         <% elsif r.reviewer == current_user && r.open? %>
           <%= button_to "Put it back in the queue", release_event_request_path(r), class: "btn" %>
@@ -29,6 +29,9 @@
         <% end %>
         <% if r.closed? && !r.on_calendar? %>
           <%= button_to "Reopen", reopen_event_request_path(r), class: "btn" %>
+        <% elsif r.on_calendar? %>
+          <%= button_to "Reopen (taken off the calendar)", reopen_event_request_path(r), params: { removed: 1 }, class: "btn",
+                data: { confirm: "Only once you have removed it from Google Calendar yourself. Reopen it?" } %>
         <% end %>
       </div>
     </section>
@@ -149,7 +152,7 @@
         <% r.activities.each do |line| %>
           <li class="<%= line.kind %>">
             <p><strong><%= line.summary %></strong> <span class="muted small"><%= line.created_at.strftime("%b %-d, %-l:%M %P") %></span></p>
-            <% if line.body.present? %><div class="event-message <%= 'mono small' if %w[edited changed].include?(line.kind) %>"><%= simple_format(line.body) %></div><% end %>
+            <% if line.body.present? %><div class="event-message <%= 'mono small' if %w[edited changed].include?(line.kind) %>"><%= simple_format(h(line.body)) %></div><% end %>
           </li>
         <% end %>
       </ol>
@@ -160,7 +163,7 @@
       <div class="event-preview">
         <p class="event-preview-title"><%= @entry.title %></p>
         <p class="mono small"><%= r.starts_at.strftime("%a %b %-d, %-l:%M %P") %> to <%= r.ends_at.strftime("%-l:%M %P") %><%= ", #{r.repeats_label.downcase}" if r.repeating? %></p>
-        <div class="event-text"><%= simple_format(@entry.description) %></div>
+        <div class="event-text"><%= simple_format(h(@entry.description)) %></div>
         <p class="muted small"><%= EventRequest::LOCATION %></p>
       </div>
       <p class="note">Who asked, their email and phone never go on the calendar. Edit details to change the wording.</p>

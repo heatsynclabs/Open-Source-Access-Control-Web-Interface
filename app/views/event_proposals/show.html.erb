@@ -42,7 +42,7 @@
         <% @lines.each do |line| %>
           <li class="<%= line.kind %>">
             <p><strong><%= line.summary(show_names: false) %></strong> <span class="muted small"><%= line.created_at.strftime("%b %-d, %-l:%M %P") %></span></p>
-            <% if line.body.present? && line.kind != "edited" %><div class="event-message"><%= simple_format(line.body) %></div><% end %>
+            <% if line.body.present? && line.kind != "edited" %><div class="event-message"><%= simple_format(h(line.body)) %></div><% end %>
           </li>
         <% end %>
       </ol>

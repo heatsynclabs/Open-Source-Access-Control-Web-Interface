@@ -3,7 +3,7 @@
 # request stays in the queue with alerted_at empty and the daily check
 # (EventRequest::DailyCheck) sends the alert again.
 class EventRequestAlertJob < ActiveJob::Base
-  def perform(request_id, receipt: true)
+  def perform(request_id)
     request = EventRequest.find_by(id: request_id)
     return unless request && request.alerted_at.nil?
 
@@ -16,7 +16,6 @@ class EventRequestAlertJob < ActiveJob::Base
       return
     end
 
-    return unless receipt
     begin
       EventRequestMailer.received(request).deliver_now
     rescue StandardError => e

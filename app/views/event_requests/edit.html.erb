@@ -1,4 +1,7 @@
 <% content_for :title, "Edit #{@event_request.reference}" %>
 <%= render PageHeaderComponent.new(eyebrow: "Event request #{@event_request.reference}", eyebrow_path: event_request_path(@event_request),
       title: "Edit details", lead: "Tidy the title, time or text before it goes on the calendar. The change is written in the history, and the person who asked sees that it changed.") %>
+<% if @event_request.on_calendar? %>
+  <p class="msg warn" role="note">It is on the calendar already. Saving here changes this request only; change the event in Google Calendar too.</p>
+<% end %>
 <%= render "event_proposals/form", record: @event_request, url: event_request_path(@event_request), method: :patch, submit: "Save", public: false %>

@@ -109,6 +109,8 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     end
     assert request.reload.alerted_at
     assert ActionMailer::Base.deliveries.any? { |m| m.subject.start_with?("Event request #{request.reference}") }
+    receipt = ActionMailer::Base.deliveries.find { |m| m.to == ["ada@example.com"] }
+    assert_includes receipt.body.to_s, "/events/requests/#{request.public_token}"
   end
 
   test "the hidden field and a form sent too fast save nothing" do
@@ -151,6 +153,15 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_redirected_to event_proposal_path(request.public_token)
     assert_equal "18:30", request.reload.start_time
     assert_match "Start time: 19:00 -> 18:30", request.activities.last.body
+    perform_enqueued_jobs
+    changed = ActionMailer::Base.deliveries.last
+    assert_equal ["events@heatsynclabs.org"], changed.to
+    assert_equal "Ada Host changed #{request.reference}: Intro to Soldering", changed.subject
+    assert_includes changed.body.to_s, "Start time: 19:00 -> 18:30"
+
+    patch event_proposal_path(request.public_token), params: { event_request: { status: "approved", reviewer_id: reviewer.id + 1, title: "Mine now" } }
+    assert_equal "in_review", request.reload.status
+    assert_equal reviewer, request.reviewer
 
     get event_proposal_path("not-a-real-token-at-all-0000")
     assert_response :not_found
@@ -166,6 +177,10 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
 
     post withdraw_event_proposal_path(request.public_token), params: { reason: "Moved away" }
     assert_equal "withdrawn", request.reload.status
+    perform_enqueued_jobs
+    withdrawn = ActionMailer::Base.deliveries.last
+    assert_equal "Ada Host withdrew #{request.reference}: Intro to Soldering", withdrawn.subject
+    assert_includes withdrawn.body.to_s, "Moved away"
     patch event_proposal_path(request.public_token), params: { event_request: { title: "Changed" } }
     assert_redirected_to event_proposal_path(request.public_token)
     assert_equal "Intro to Soldering", request.reload.title
@@ -178,6 +193,15 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     sign_in member
     get event_requests_path
     assert_redirected_to root_path
+
+    request = saved_request
+    %i[take approve decline publish reopen note message].each do |action|
+      post url_for(controller: "event_requests", action: action, id: request.id, only_path: true), params: { body: "x", by_hand: 1 }
+      assert_redirected_to root_path
+    end
+    patch event_request_path(request), params: { event_request: { title: "Hijacked" } }
+    assert_redirected_to root_path
+    assert_equal ["submitted", "Intro to Soldering"], [request.reload.status, request.title]
 
     sign_in member(reviewer: true)
     get event_requests_path
@@ -270,6 +294,20 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert request.reload.open?
   end
 
+  test "an event on the calendar reopens only once someone took it off there" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current, published_at: Time.current, published_by: reviewer)
+    sign_in reviewer
+    post reopen_event_request_path(request)
+    assert_equal "approved", request.reload.status
+    post reopen_event_request_path(request), params: { removed: 1 }
+    request.reload
+    assert request.open?
+    refute request.on_calendar?
+    assert_equal "Taken off the calendar.", request.activities.last.body
+  end
+
   test "someone else's request is not taken over by accident" do
     request = saved_request
     first = member(reviewer: true)
@@ -304,6 +342,17 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     ActionMailer::Base.deliveries.clear
     EventRequest::DailyCheck.run
     assert_empty ActionMailer::Base.deliveries
+
+    past = saved_request(title: "Last week")
+    past.update_columns(status: "approved", starts_on: Date.current - 7, alerted_at: Time.current)
+    EventRequest::DailyCheck.run
+    assert_empty ActionMailer::Base.deliveries
+
+    fresh.log!("reply", fresh.contact_name, "Is the laser free that night?")
+    EventRequest::DailyCheck.run
+    daily = ActionMailer::Base.deliveries.sole
+    assert_equal "Event requests: 1 message from the people who asked", daily.subject
+    assert_includes daily.body.to_s, "Is the laser free that night?"
   end
 
   test "the calendar entry speaks the website's language and repeat rules" do
@@ -326,5 +375,94 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     free = EventRequest::CalendarEntry.new(saved_request(cost_nonmember: "0", cost_member: ""))
     assert_includes free.description, "Free"
     assert_includes free.add_link, "ctz=America%2FPhoenix"
+  end
+
+  test "costs in words are kept, and free for members reads right" do
+    cases = {
+      ["25", "20"] => "$25 ($20 for members)",
+      ["25", "0"] => "$25 (free for members)",
+      ["25", ""] => "$25",
+      ["pay what you can", ""] => "pay what you can",
+      ["$10 suggested", "free"] => "$10 suggested (free for members)",
+      ["0", ""] => "Free",
+      ["Free", "n/a"] => "Free",
+      ["", "15"] => "$15 for members",
+    }
+    cases.each do |(non, mem), text|
+      assert_equal text, EventRequest.new(cost_nonmember: non, cost_member: mem).cost_text, [non, mem].inspect
+    end
+    worded = EventRequest::CalendarEntry.new(saved_request(cost_nonmember: "pay what you can", cost_member: ""))
+    assert_includes worded.description, "Cost: pay what you can"
+  end
+
+  test "markup sent on the form shows as text, and names in messages are escaped" do
+    request = saved_request(description: %(Come build. <img src="https://tracker.example/x.gif"> <a class="btn primary" href="https://phish.example">Approve</a>))
+    first = member(reviewer: true)
+    first.update_columns(name: "<b>Bold</b>")
+    request.update!(reviewer: first, status: "in_review")
+    sign_in member(reviewer: true)
+    LabCalendar.stub(:between, []) do
+      get event_request_path(request)
+    end
+    refute_includes response.body, %(<img src="https://tracker.example)
+    refute_includes response.body, %(<a class="btn primary" href="https://phish.example")
+    assert_includes response.body, "&lt;img"
+
+    post take_event_request_path(request)
+    follow_redirect!
+    assert_includes response.body, "&lt;b&gt;Bold&lt;/b&gt; has this one"
+
+    get event_proposal_path(request.public_token)
+    refute_includes response.body, %(<img src="https://tracker.example)
+  end
+
+  test "a yes or no sent empty is a no, and too many requests from one place wait an hour" do
+    propose({ host_needed: "", dates_flexible: "" })
+    assert_equal [false, false], [EventRequest.last.host_needed, EventRequest.last.dates_flexible]
+
+    EventRequest.update_all(submitted_ip: "127.0.0.1")
+    4.times { saved_request.update_columns(submitted_ip: "127.0.0.1") }
+    assert_no_difference -> { EventRequest.count } do
+      propose
+    end
+    assert_response :too_many_requests
+
+    travel 61.minutes do
+      assert_difference(-> { EventRequest.count }, 1) { propose }
+    end
+  end
+
+  test "a form left open past a day asks to be sent again" do
+    token = Rails.application.message_verifier(:event_proposal).generate(Time.current.to_f, expires_in: EventProposalsController::FORM_LASTS)
+    travel 2.days do
+      assert_no_difference(-> { EventRequest.count }) { propose({}, started_at: token) }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "This form was open a long time"
+  end
+
+  test "the Google client reads both kinds of error and puts a sent-before event back" do
+    client = GoogleCalendarClient.new(calendar_id: "test@group.calendar.google.com", key_json: "{}")
+    reply = lambda do |klass, code, body|
+      klass.new("1.1", code, "").tap { |r| r.instance_variable_set(:@body, body); r.instance_variable_set(:@read, true) }
+    end
+    token_error = reply.(Net::HTTPBadRequest, "400", { error: "invalid_grant", error_description: "Invalid JWT Signature." }.to_json)
+    assert_equal "invalid_grant: Invalid JWT Signature.", client.send(:error_text, token_error)
+    api_error = reply.(Net::HTTPForbidden, "403", { error: { code: 403, message: "Forbidden" } }.to_json)
+    assert_equal "Forbidden", client.send(:error_text, api_error)
+
+    calls = []
+    client.define_singleton_method(:request) do |verb, path, body = nil|
+      calls << [verb, path, body]
+      verb == :post ? reply.(Net::HTTPConflict, "409", "{}") : reply.(Net::HTTPOK, "200", { id: "hslreq1", htmlLink: "https://calendar.google.com/x" }.to_json)
+    end
+    event = client.insert_event({ id: "hslreq1", summary: "New time" })
+    assert_equal "https://calendar.google.com/x", event["htmlLink"]
+    assert_equal [:post, :put], calls.map(&:first)
+    assert_equal "confirmed", calls.last[2][:status]
+    assert_equal "New time", calls.last[2][:summary]
+
+    client.define_singleton_method(:request) { |*| reply.(Net::HTTPOK, "200", "<html>not json</html>") }
+    assert_raises(GoogleCalendarClient::Error) { client.insert_event({ id: "hslreq1" }) }
   end
 end

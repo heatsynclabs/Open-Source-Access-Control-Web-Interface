@@ -431,11 +431,4 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_120000) do
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
-
-  add_foreign_key "event_request_activities", "event_requests"
-  add_foreign_key "event_request_activities", "users"
-  add_foreign_key "event_requests", "users"
-  add_foreign_key "event_requests", "users", column: "decided_by_id"
-  add_foreign_key "event_requests", "users", column: "published_by_id"
-  add_foreign_key "event_requests", "users", column: "reviewer_id"
 end

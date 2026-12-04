@@ -13,9 +13,12 @@ keeps reminding events@ until each one is answered.
 1. **Someone fills in the form** at `/events/propose` (linked in the footer and on the
    Calendar page). No account is needed. Same questions as the old Google Form, plus:
    does it repeat, a sign-up link, does it certify anyone on a tool, and the prerequisite.
-2. **The site saves it**, then emails events@ (the "Event requests to" setting) with a
-   link to the request, and sends the person who asked a receipt with their reference
-   (`E0012`) and a **status link** (`/events/requests/<token>`).
+2. **The site saves it**, then emails events@ (the "Event requests to" setting) with
+   every detail and a link to the request, and sends the person who asked a short receipt:
+   the title, the date, their reference (`E0012`) and their **status link**
+   (`/events/requests/<token>`). The receipt leaves out the description and the other
+   long answers on purpose: anyone can type any email address into the form, so the
+   receipt should not carry much of a stranger's text. Everything is on the status page.
 3. **A reviewer takes it** (Event requests in the Events menu). Their name goes on it so
    two people do not answer the same one. Anyone in the queue can still act on it, and
    Take it over moves it to them.
@@ -33,16 +36,25 @@ keeps reminding events@ until each one is answered.
    morning list until they are.
 
 The person who asked can, from the status link: see where it is, change it while it
-waits, write to the reviewers (it goes to events@ and onto the request), and withdraw it.
-They never see reviewers' names or notes; lines read "a reviewer".
+waits, write to the reviewers, and withdraw it. Each of those goes to events@ by email
+(a change lists what changed) and onto the request. They never see reviewers' names or
+notes; lines read "a reviewer".
+
+**Reopen** undoes a decision. Once an event is on the calendar, the page can't take it
+off Google; remove it there by hand, then use **Reopen (taken off the calendar)**.
+**Edit details** on an event already on the calendar changes the request only; the page
+says so, and the Google event has to be changed by hand too.
 
 ## The daily check
 
 `bundle exec rails event_requests:daily`, run once each morning:
 
-- sends events@ again any alert that did not go (the mail server was down);
-- emails events@ the list of everything still open, oldest first, and everything
-  approved but not on the calendar (no email when nothing is waiting);
+- sends events@ again any alert that did not go (the mail server was down), with the
+  receipt the person who asked never got either;
+- emails events@ the list of everything still open, oldest first; everything approved
+  but not on the calendar whose date is still ahead; and every reply, change and
+  withdrawal from the last day, a second copy in case one of those emails went missing
+  (no email when there is nothing to list);
 - sends anything open more than 3 days to the backup (the "Event requests backup"
   setting, for example the Secretary), once per request, with events@ copied.
 
@@ -79,6 +91,9 @@ Approve, decline and reopen also go in the audit log.
    redeploy.
 
 Each event gets a fixed id from its request, so sending it twice never makes two events.
+If Google already has that id (a try that timed out but went through, or an event taken
+off and approved again), the site writes the request over it and puts it back, so the
+calendar always matches the request.
 Repeats go over as a rule (every week, every 2 weeks, once a month on the same week and
 day, with an end date if given); "something else" goes over as one date and the reviewer
 sets the repeat in Google. Who asked, their email and phone never go on the calendar.
@@ -97,6 +112,9 @@ Calendar button is there.
 | Calendar | `app/models/event_request/calendar_entry.rb`, `app/models/google_calendar_client.rb` |
 | Tests | `test/integration/event_requests_test.rb` |
 
-Spam: a hidden field only scripts fill in, a form sent in under 4 seconds is refused, and
-5 requests an hour from one address. Migration `20261204120000` adds the two tables and
-the `events_reviewer` role.
+Spam: a hidden field only scripts fill in; a form sent in under 4 seconds, or more than a
+day after it was loaded, is sent back to check; and 5 saved requests an hour from one
+address (forms sent back with a mistake don't count). The address is the one Cloudflare
+passes on, so the limit holds only while Cloudflare is the only way in to the site.
+Text people type is shown as text on every page, never as links or pictures.
+Migration `20261204120000` adds the two tables and the `events_reviewer` role.

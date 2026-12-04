@@ -12,13 +12,18 @@ class EventProposalsController < ApplicationController
               dates_flexible repeats repeat_until repeat_notes registration_url certifies_on prerequisites].freeze
   # Seconds a person takes at least to fill the form; faster is a script.
   MIN_SECONDS = 4
+  # How long a loaded form stays good to send.
+  FORM_LASTS = 1.day
+  # Saved requests from one address in an hour. Forms sent back with a
+  # mistake don't count, so someone fixing their answers is never stopped.
+  PER_HOUR = 5
 
   before_action :load_request, except: [:new, :create]
   before_action :require_open, only: [:edit, :update, :withdraw]
 
   # Behind Cloudflare, remote_ip is Cloudflare's address, shared by many
   # people; Cloudflare passes the visitor's own.
-  rate_limit to: 5, within: 1.hour, only: :create, by: -> { visitor_ip },
+  rate_limit to: 30, within: 1.hour, only: :create, by: -> { visitor_ip },
              with: -> { redirect_to new_event_proposal_path, alert: "That is a lot of requests from one place. Try again in an hour, or email events@heatsynclabs.org." }
   rate_limit to: 20, within: 1.hour, only: :reply, by: -> { params[:token] },
              with: -> { redirect_to event_proposal_path(params[:token]), alert: "That is a lot of messages. Try again later." }
@@ -41,9 +46,13 @@ class EventProposalsController < ApplicationController
     @event_request.user = current_user if user_signed_in?
     @event_request.submitted_ip = visitor_ip
 
-    if too_fast?
-      flash.now[:alert] = "That was quick. Check the form and send it again."
+    if (problem = timing_problem)
+      flash.now[:alert] = problem
       return render :new, status: :unprocessable_entity
+    end
+    if EventRequest.where(submitted_ip: visitor_ip, created_at: 1.hour.ago..).count >= PER_HOUR
+      flash.now[:alert] = "That is a lot of requests from one place. Try again in an hour, or email events@heatsynclabs.org."
+      return render :new, status: :too_many_requests
     end
 
     if @event_request.save(context: :public_form)
@@ -72,7 +81,8 @@ class EventProposalsController < ApplicationController
     if changes.blank?
       redirect_to event_proposal_path(@event_request.public_token), notice: "Nothing changed."
     elsif @event_request.save(context: :public_form)
-      @event_request.log!("edited", @event_request.contact_name, changes)
+      activity = @event_request.log!("edited", @event_request.contact_name, changes)
+      EventRequestMailer.host_reply(@event_request, activity).deliver_later
       redirect_to event_proposal_path(@event_request.public_token), notice: "Saved. The reviewers see the change."
     else
       render :edit, status: :unprocessable_entity
@@ -89,7 +99,8 @@ class EventProposalsController < ApplicationController
 
   def withdraw
     @event_request.update!(status: "withdrawn", decided_at: Time.current)
-    @event_request.log!("withdrawn", @event_request.contact_name, params[:reason].to_s.strip[0, 2000])
+    activity = @event_request.log!("withdrawn", @event_request.contact_name, params[:reason].to_s.strip[0, 2000])
+    EventRequestMailer.host_reply(@event_request, activity).deliver_later
     redirect_to event_proposal_path(@event_request.public_token), notice: "Withdrawn. Thanks for letting the lab know."
   end
 
@@ -115,8 +126,10 @@ class EventProposalsController < ApplicationController
     request.headers["CF-Connecting-IP"].presence || request.remote_ip
   end
 
-  def too_fast?
+  # The form carries a signed note of when it was loaded (_form.html.erb).
+  def timing_problem
     started = Rails.application.message_verifier(:event_proposal).verified(params[:started].to_s)
-    started.nil? || Time.current.to_f - started.to_f < MIN_SECONDS
+    return "This form was open a long time. Check it and send it again." if started.nil?
+    "That was quick. Check the form and send it again." if Time.current.to_f - started.to_f < MIN_SECONDS
   end
 end

@@ -3,7 +3,7 @@
 <% end %><% if @open.any? %>Waiting for an answer (oldest first):
 <% @open.each do |r| %>
   <%= r.reference %>  <%= r.title %>
-      <%= when_text(r) %>. Sent <%= r.waiting_days %> <%= "day".pluralize(r.waiting_days) %> ago by <%= r.contact_name %>. <%= r.reviewer ? "Taken by #{r.reviewer.name}." : "Nobody has taken it." %><%= " OVER 3 DAYS." if r.overdue? %>
+      <%= when_text(r) %>. Sent <%= r.waiting_days.zero? ? "today" : "#{r.waiting_text} ago" %> by <%= r.contact_name %>. <%= r.reviewer ? "Taken by #{r.reviewer.name}." : "Nobody has taken it." %><%= " OVER 3 DAYS." if r.overdue? %>
       <%= event_request_url(r) %>
 <% end %>
 <% end %><% if @awaiting.any? %>
@@ -12,6 +12,13 @@ Approved but not on the calendar yet:
   <%= r.reference %>  <%= r.title %>, <%= when_text(r) %>
       <%= event_request_url(r) %>
 <% end %>
+<% end %><% if @heard.any? %>
+In the last day, from the people who asked (each was emailed to events@ when it came in, too):
+<% @heard.each do |line| r = line.event_request %>
+  <%= r.reference %>  <%= r.title %>: <%= { "withdrawn" => "withdrawn", "edited" => "changed it" }.fetch(line.kind, "replied") %>, <%= line.created_at.strftime("%b %-d, %-l:%M %P") %>
+<% if line.body.present? %>      "<%= line.body.squish.truncate(160) %>"
+<% end %>      <%= event_request_url(r) %>
+<% end %>
 <% end %>
 The whole queue: <%= event_requests_url %>
-This list comes every morning while anything is waiting.
+This list comes every morning while anything is waiting or someone has written.
