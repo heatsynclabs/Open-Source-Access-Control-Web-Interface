@@ -45,6 +45,14 @@ class GoogleCalendarClient
     raise Error, "Google answered #{response.code}: #{error_text(response)}"
   end
 
+  # The event with this id, or nil if Google has none.
+  def find_event(id)
+    response = request(:get, "#{events_path}/#{escape(id)}")
+    return nil if response.code == "404"
+    raise Error, "Google answered #{response.code}: #{error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
+    parse(response)
+  end
+
   def update_event(id, body)
     response = request(:put, "#{events_path}/#{escape(id)}", body.merge(status: "confirmed"))
     raise Error, "Google answered #{response.code}: #{error_text(response)}" unless response.is_a?(Net::HTTPSuccess)

@@ -15,6 +15,10 @@ class EventRequest
 
     def title = @request.title
 
+    # Tags out. "<" and ">" stay escaped, so a tag typed as entities can't
+    # come back as a real one; "&" and quotes read as typed.
+    def strip_tags(text) = ActionController::Base.helpers.strip_tags(text).gsub("&amp;", "&").gsub("&quot;", '"').gsub("&#39;", "'")
+
     def description
       lines = []
       lines << cost_line
@@ -23,7 +27,11 @@ class EventRequest
       lines << "Prerequisite: #{@request.prerequisites}" if @request.prerequisites
       lines << "Minimum age: #{@request.minimum_age}" if @request.minimum_age.present? && @request.minimum_age != "None"
       lines << "Up to #{@request.max_participants} people" if @request.max_participants
-      [@request.description.to_s.strip, lines.compact.join("\n")].reject(&:blank?).join("\n\n")
+      # The cost and sign-up lines go first: heatsynclabs.org takes the first
+      # "$" amount and sign-up link it finds, so a "$5 for parts" in the text
+      # must not become the price. Tags are taken out: the text goes to the
+      # public calendar as the person typed it, never as links or pictures.
+      [lines.compact.join("\n"), strip_tags(@request.description.to_s).strip].reject(&:blank?).join("\n\n")
     end
 
     def cost_line

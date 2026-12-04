@@ -25,7 +25,7 @@ class EventProposalsController < ApplicationController
   # people; Cloudflare passes the visitor's own.
   rate_limit to: 30, within: 1.hour, only: :create, by: -> { visitor_ip },
              with: -> { redirect_to new_event_proposal_path, alert: "That is a lot of requests from one place. Try again in an hour, or email events@heatsynclabs.org." }
-  rate_limit to: 20, within: 1.hour, only: :reply, by: -> { params[:token] },
+  rate_limit to: 20, within: 1.hour, only: [:reply, :update], by: -> { params[:token] },
              with: -> { redirect_to event_proposal_path(params[:token]), alert: "That is a lot of messages. Try again later." }
 
   def new
