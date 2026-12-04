@@ -55,6 +55,10 @@ class EventRequest < ActiveRecord::Base
   normalizes :title, :contact_name, :contact_phone, :cost_nonmember, :cost_member, :minimum_age,
              :repeat_notes, :registration_url, :certifies_on, :prerequisites, with: ->(value) { value.squish.presence }
 
+  # Yes/no answers sent empty are a no, never a database error.
+  before_validation { self.host_needed = false if host_needed.nil? }
+  before_validation { self.dates_flexible = false if dates_flexible.nil? }
+
   validates :contact_name, :contact_email, :title, :starts_on, :start_time, :duration_hours, :description, presence: true
   validates :contact_phone, presence: true, on: :public_form
   validates :contact_email, format: { with: URI::MailTo::EMAIL_REGEXP, message: "does not look like an email address" }, allow_blank: true
@@ -99,16 +103,24 @@ class EventRequest < ActiveRecord::Base
     label
   end
 
-  def paid?
-    [cost_nonmember, cost_member].any? { |cost| cost.to_s.match?(/[1-9]/) }
+  # Blank, zero or "free": nothing to pay. Anything else, numbers or words
+  # ("pay what you can"), is a cost.
+  def self.free_cost?(value)
+    value.to_s.strip.match?(%r{\A(\$?\s*0+(\.0+)?|free|none|no charge|n/?a)?\z}i)
   end
 
-  # "$25 ($20 for members)", "Free", or the words given ("pay what you can").
+  def paid?
+    [cost_nonmember, cost_member].any? { |cost| !self.class.free_cost?(cost) }
+  end
+
+  # "$25 ($20 for members)", "$25 (free for members)", "Free", or the words
+  # given ("pay what you can").
   def cost_text
     return "Free" unless paid?
-    non, mem = self.class.money(cost_nonmember), self.class.money(cost_member)
-    return non || "Free" if mem.nil? || mem == non
-    non ? "#{non} (#{mem} for members)" : "#{mem} for members"
+    non, mem = cost_label(cost_nonmember), cost_label(cost_member)
+    return non if mem.nil? || mem == non
+    return "#{mem} for members" if non.nil?
+    "#{non} (#{mem == 'Free' ? 'free' : mem} for members)"
   end
 
   def self.money(value)
@@ -184,6 +196,11 @@ class EventRequest < ActiveRecord::Base
   end
 
   private
+
+  def cost_label(value)
+    return nil if value.blank?
+    self.class.free_cost?(value) ? "Free" : self.class.money(value)
+  end
 
   def show_value(value)
     case value

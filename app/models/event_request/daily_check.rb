@@ -3,29 +3,39 @@ class EventRequest
   # (a Coolify scheduled task on production):
   #
   # 1. Any request whose alert to events@ never went is sent again.
-  # 2. events@ gets the list of everything still open and everything approved
-  #    but not yet on the calendar. Nothing waiting, no email.
+  # 2. events@ gets the list of everything still open, everything approved
+  #    but not yet on the calendar (unless its date has passed), and what the
+  #    people who asked wrote, changed or withdrew in the last day (a second
+  #    copy, in case an email went missing). Nothing waiting and nothing new,
+  #    no email.
   # 3. Anything open longer than ESCALATE_AFTER goes to the backup
   #    (Setting.event_requests_backup), once per request.
   #
   # Returns a line for the task's log.
   class DailyCheck
+    # A little more than a day, so a run a few minutes late misses nothing.
+    HEARD_SINCE = 25.hours
+
     def self.run = new.run
 
     def run
       resent = resend_alerts
       open = EventRequest.open_requests.includes(:reviewer).oldest_first.to_a
-      awaiting = EventRequest.awaiting_calendar.oldest_first.to_a
-      EventRequestMailer.daily(open, awaiting).deliver_now if open.any? || awaiting.any?
+      awaiting = EventRequest.awaiting_calendar.where("starts_on >= ? OR repeats <> 'once'", Time.zone.today).oldest_first.to_a
+      heard = EventRequestActivity.where(kind: %w[reply edited withdrawn], created_at: HEARD_SINCE.ago..)
+                                  .includes(:event_request).order(:created_at, :id).to_a
+      EventRequestMailer.daily(open, awaiting, heard).deliver_now if open.any? || awaiting.any? || heard.any?
       escalated = escalate(open.select(&:overdue?))
       "event requests: #{open.size} open, #{awaiting.size} awaiting the calendar, #{resent} alerts resent, #{escalated} sent to the backup"
     end
 
     private
 
+    # The receipt goes too: the job sends it only after the alert, so a
+    # request events@ never heard about never had its receipt either.
     def resend_alerts
-      missed = EventRequest.where(alerted_at: nil).where(created_at: ...10.minutes.ago).where.not(status: "withdrawn").to_a
-      missed.each { |request| EventRequestAlertJob.perform_now(request.id, receipt: false) }
+      missed = EventRequest.open_requests.where(alerted_at: nil).where(created_at: ...10.minutes.ago).to_a
+      missed.each { |request| EventRequestAlertJob.perform_now(request.id) }
       missed.size
     end
 

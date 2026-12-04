@@ -33,19 +33,30 @@ class EventRequestMailer < ActionMailer::Base
     mail(to: request.contact_email, reply_to: events_list, subject: subject)
   end
 
+  # What the person who asked did on their status page: replied, changed
+  # the request, or withdrew it.
   def host_reply(request, activity)
     @event_request = request
     @activity = activity
+    verb = { "withdrawn" => "withdrew", "edited" => "changed" }.fetch(activity.kind, "replied about")
     mail(to: events_list, reply_to: request.contact_email,
-         subject: "#{request.contact_name} replied about #{request.reference}: #{request.title}")
+         subject: "#{request.contact_name} #{verb} #{request.reference}: #{request.title}")
   end
 
-  def daily(open_requests, awaiting_calendar)
+  # heard: the replies, changes and withdrawals of the last day
+  # (EventRequestActivity).
+  def daily(open_requests, awaiting_calendar, heard = [])
     @open = open_requests
     @awaiting = awaiting_calendar
+    @heard = heard
     @overdue = open_requests.select(&:overdue?)
     count = @open.size + @awaiting.size
-    mail(to: events_list, subject: "Event requests: #{count} waiting#{", #{@overdue.size} over 3 days" if @overdue.any?}")
+    subject = if count.zero?
+                "Event requests: #{@heard.size} #{'message'.pluralize(@heard.size)} from the people who asked"
+              else
+                "Event requests: #{count} waiting#{", #{@overdue.size} over 3 days" if @overdue.any?}"
+              end
+    mail(to: events_list, subject: subject)
   end
 
   def escalation(requests, to)

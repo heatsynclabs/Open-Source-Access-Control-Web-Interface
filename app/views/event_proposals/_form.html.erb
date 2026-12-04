@@ -3,7 +3,7 @@
 <%= form_with model: record, scope: :event_request, url: url, method: method, class: "form event-form" do |f| %>
   <%= render FormErrorsComponent.new(record) %>
   <% if public && method == :post %>
-    <%= hidden_field_tag :started, Rails.application.message_verifier(:event_proposal).generate(Time.current.to_f) %>
+    <%= hidden_field_tag :started, Rails.application.message_verifier(:event_proposal).generate(Time.current.to_f, expires_in: EventProposalsController::FORM_LASTS) %>
     <div class="trap" aria-hidden="true">
       <label for="website">Leave this empty</label>
       <input type="text" name="website" id="website" tabindex="-1" autocomplete="off">

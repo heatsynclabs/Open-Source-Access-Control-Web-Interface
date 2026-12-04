@@ -17,6 +17,6 @@
   <% if r.registration_url %><dt>Sign-up link</dt><dd><%= link_to r.registration_url.truncate(60), r.registration_url, rel: "noopener nofollow", target: "_blank" %></dd><% end %>
 </dl>
 <h3 class="event-sub">Description</h3>
-<div class="event-text"><%= simple_format(r.description) %></div>
-<% if r.needs_from_lab.present? %><h3 class="event-sub">Needs from HeatSync</h3><div class="event-text"><%= simple_format(r.needs_from_lab) %></div><% end %>
-<% if r.other_info.present? %><h3 class="event-sub">Other information</h3><div class="event-text"><%= simple_format(r.other_info) %></div><% end %>
+<div class="event-text"><%= simple_format(h(r.description)) %></div>
+<% if r.needs_from_lab.present? %><h3 class="event-sub">Needs from HeatSync</h3><div class="event-text"><%= simple_format(h(r.needs_from_lab)) %></div><% end %>
+<% if r.other_info.present? %><h3 class="event-sub">Other information</h3><div class="event-text"><%= simple_format(h(r.other_info)) %></div><% end %>

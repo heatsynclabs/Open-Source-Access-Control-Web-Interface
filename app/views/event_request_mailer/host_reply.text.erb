@@ -1,6 +1,12 @@
-<%= @event_request.contact_name %> wrote about <%= @event_request.reference %>, "<%= @event_request.title %>":
+<% case @activity.kind when "withdrawn" %><%= @event_request.contact_name %> withdrew <%= @event_request.reference %>, "<%= @event_request.title %>". It is off the queue.
+<% if @activity.body.present? %>
+<%= @activity.body %>
+<% end %><% when "edited" %><%= @event_request.contact_name %> changed <%= @event_request.reference %>, "<%= @event_request.title %>":
 
 <%= @activity.body %>
+<% else %><%= @event_request.contact_name %> wrote about <%= @event_request.reference %>, "<%= @event_request.title %>":
 
+<%= @activity.body %>
+<% end %>
 The request and its history: <%= event_request_url(@event_request) %>
 Replying to this email writes to <%= @event_request.contact_name %>.

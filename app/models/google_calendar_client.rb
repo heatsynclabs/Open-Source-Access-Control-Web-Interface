@@ -35,25 +35,29 @@ class GoogleCalendarClient
   end
 
   # Creates the event; returns Google's copy (with "id" and "htmlLink"). If an
-  # event with the same id is already there (sent twice), returns that one.
+  # event with the same id is already there (a retry after a timeout that
+  # did go through, or one taken off the calendar and approved again), it is
+  # overwritten with this body and put back, so it always matches the request.
   def insert_event(body)
-    response = request(:post, "/calendars/#{escape(@calendar_id)}/events", body)
-    return JSON.parse(response.body) if response.is_a?(Net::HTTPSuccess)
-    return get_event(body[:id]) if response.code == "409" && body[:id]
+    response = request(:post, events_path, body)
+    return parse(response) if response.is_a?(Net::HTTPSuccess)
+    return update_event(body[:id], body) if response.code == "409" && body[:id]
     raise Error, "Google answered #{response.code}: #{error_text(response)}"
   end
 
-  def get_event(id)
-    response = request(:get, "/calendars/#{escape(@calendar_id)}/events/#{escape(id)}")
+  def update_event(id, body)
+    response = request(:put, "#{events_path}/#{escape(id)}", body.merge(status: "confirmed"))
     raise Error, "Google answered #{response.code}: #{error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
-    JSON.parse(response.body)
+    parse(response)
   end
 
   private
 
+  def events_path = "/calendars/#{escape(@calendar_id)}/events"
+
   def request(verb, path, body = nil)
     uri = URI("#{API}#{path}")
-    req = verb == :post ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
+    req = { post: Net::HTTP::Post, put: Net::HTTP::Put, get: Net::HTTP::Get }.fetch(verb).new(uri)
     req["Authorization"] = "Bearer #{access_token}"
     if body
       req["Content-Type"] = "application/json"
@@ -73,7 +77,8 @@ class GoogleCalendarClient
       end)
     end
     raise Error, "Google refused the service account key (#{response.code}): #{error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
-    token = JSON.parse(response.body).fetch("access_token")
+    token = parse(response)["access_token"]
+    raise Error, "Google sent no access token" if token.blank?
     self.class.token_cache[@key["client_email"]] = { token: token, until: 50.minutes.from_now }
     token
   end
@@ -91,13 +96,29 @@ class GoogleCalendarClient
   end
 
   def http(uri, &block)
-    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: TIMEOUT, read_timeout: TIMEOUT, &block)
-  rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, SystemCallError, OpenSSL::SSL::SSLError => e
+    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: TIMEOUT, read_timeout: TIMEOUT,
+                    write_timeout: TIMEOUT, &block)
+  rescue Timeout::Error, IOError, SocketError, SystemCallError, OpenSSL::SSL::SSLError,
+         Net::HTTPBadResponse, Net::ProtocolError => e
     raise Error, "could not reach Google (#{e.class})"
   end
 
+  def parse(response)
+    data = JSON.parse(response.body)
+    raise Error, "Google sent an answer this site can't read" unless data.is_a?(Hash)
+    data
+  rescue JSON::ParserError
+    raise Error, "Google sent an answer this site can't read"
+  end
+
+  # Google's error in words. The Calendar API sends {"error": {"message": ..}};
+  # the token endpoint sends {"error": "invalid_grant", "error_description": ..}.
   def error_text(response)
-    JSON.parse(response.body).dig("error", "message") || response.body.to_s[0, 200]
+    data = JSON.parse(response.body)
+    data = {} unless data.is_a?(Hash)
+    error = data["error"]
+    text = error.is_a?(Hash) ? error["message"] : [error, data["error_description"]].compact.join(": ")
+    text.presence || response.body.to_s[0, 200]
   rescue JSON::ParserError
     response.body.to_s[0, 200]
   end

@@ -62,7 +62,7 @@ class EventRequestsController < ApplicationController
 
   def take
     if @event_request.reviewer && @event_request.reviewer != current_user && params[:confirm].blank?
-      return redirect_to(event_request_path(@event_request), alert: "#{@event_request.reviewer.name} has this one. Use Take it over if they asked you to.")
+      return redirect_to(event_request_path(@event_request), alert: ERB::Util.html_escape("#{@event_request.reviewer.name} has this one. Use Take it over if they asked you to."))
     end
     @event_request.update!(reviewer: current_user, taken_at: Time.current, status: @event_request.open? ? "in_review" : @event_request.status)
     @event_request.log!("taken", current_user)
@@ -154,14 +154,18 @@ class EventRequestsController < ApplicationController
     redirect_to event_request_path(@event_request), notice: "On the calendar. The person who asked has been told."
   end
 
-  # Undo a decision (a slip of the finger, or the host fixed it).
+  # Undo a decision (a slip of the finger, or the host fixed it). Once it is
+  # on the calendar, only after someone took it off there by hand
+  # (params[:removed]); this page can't remove it from Google.
   def reopen
     return redirect_to(event_request_path(@event_request)) if @event_request.open?
-    if @event_request.on_calendar?
-      return redirect_to(event_request_path(@event_request), alert: "It is on the calendar already. Change or remove it there first; this page can't take it off.")
+    was_on_calendar = @event_request.on_calendar?
+    if was_on_calendar && params[:removed].blank?
+      return redirect_to(event_request_path(@event_request), alert: "It is on the calendar. Remove it in Google Calendar first, then reopen it here.")
     end
-    @event_request.update!(status: @event_request.reviewer ? "in_review" : "submitted", decided_by: nil, decided_at: nil)
-    @event_request.log!("reopened", current_user)
+    @event_request.update!(status: @event_request.reviewer ? "in_review" : "submitted", decided_by: nil, decided_at: nil,
+                           published_at: nil, published_by: nil, google_event_url: nil)
+    @event_request.log!("reopened", current_user, ("Taken off the calendar." if was_on_calendar))
     audit_event("event_request.reopen", @event_request, "#{@event_request.reference} #{@event_request.title}")
     redirect_to event_request_path(@event_request), notice: "Open again."
   end
@@ -193,10 +197,13 @@ class EventRequestsController < ApplicationController
                      published_at: Time.current, published_by: current_user)
     @event_request.log!("published", current_user)
     true
-  rescue GoogleCalendarClient::Error => e
-    Rails.logger.error("event request #{@event_request.reference}: publish failed: #{e.message}")
-    @publish_error = e.message
-    @event_request.log!("note", "Members site", "Could not put it on the Google calendar: #{e.message}")
+  rescue StandardError => e
+    # Any failure (Google's answer, the network, an odd reply) leaves the
+    # request approved with the by-hand button; the fixed event id makes a
+    # retry safe.
+    Rails.logger.error("event request #{@event_request.reference}: publish failed: #{e.class}: #{e.message}")
+    @publish_error = e.is_a?(GoogleCalendarClient::Error) ? e.message : "an unexpected answer (#{e.class})"
+    @event_request.log!("note", "Members site", "Could not put it on the Google calendar: #{@publish_error}")
     false
   end
 end
