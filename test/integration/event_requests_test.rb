@@ -527,4 +527,38 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert request.on_calendar?
     assert_equal "https://calendar.google.com/y", request.google_event_url
   end
+
+  test "every page opens for a request in every state" do
+    reviewer = member(reviewer: true)
+    states = [
+      {},
+      { status: "in_review", reviewer: reviewer },
+      { status: "approved", decided_by: reviewer, decided_at: Time.current },
+      { status: "approved", decided_by: reviewer, decided_at: Time.current, published_at: Time.current, published_by: reviewer, google_event_url: "https://calendar.google.com/z" },
+      { status: "declined", decided_by: reviewer, decided_at: Time.current },
+      { status: "withdrawn", decided_at: Time.current },
+    ]
+    requests = states.map { |attrs| saved_request(repeats: "weekly", repeat_until: Date.current + 60).tap { |r| r.update!(attrs) } }
+    requests.first.update_columns(starts_on: Date.current - 2)
+    sign_in reviewer
+    LabCalendar.stub(:between, ->(_) { raise LabCalendar::Unavailable }) do
+      %w[open calendar approved closed all].each do |tab|
+        get event_requests_path(tab: tab)
+        assert_response :success, tab
+      end
+      requests.each do |r|
+        [event_request_path(r), edit_event_request_path(r), event_proposal_path(r.public_token)].each do |path|
+          get path
+          assert_response :success, "#{r.status} #{path}"
+        end
+      end
+    end
+    get event_request_path(requests.first)
+    assert_includes response.body, "Its date has passed"
+    assert_includes response.body, "until #{(Date.current + 60).strftime('%b')}"
+    get event_request_path(requests[3])
+    assert_includes response.body, "Reopen (taken off the calendar)"
+    get edit_event_request_path(requests[3])
+    assert_includes response.body, "It is on the calendar already"
+  end
 end

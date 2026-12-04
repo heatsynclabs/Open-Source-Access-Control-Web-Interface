@@ -98,7 +98,12 @@ class EventProposalsController < ApplicationController
   end
 
   def withdraw
-    @event_request.update!(status: "withdrawn", decided_at: Time.current)
+    # One step, so a reviewer's decision a moment earlier is never overwritten.
+    now = Time.current
+    done = EventRequest.where(id: @event_request.id, status: EventRequest::OPEN)
+                       .update_all(status: "withdrawn", decided_at: now, updated_at: now)
+    @event_request.reload
+    return require_open if done.zero?
     activity = @event_request.log!("withdrawn", @event_request.contact_name, params[:reason].to_s.strip[0, 2000])
     EventRequestMailer.host_reply(@event_request, activity).deliver_later
     redirect_to event_proposal_path(@event_request.public_token), notice: "Withdrawn. Thanks for letting the lab know."
