@@ -45,7 +45,8 @@ class EventRequest
 
     def sync_group
       return "events group managed by hand" unless GoogleGroupClient.configured?
-      "#{EventReviewerGroup.sync_all} events group changes"
+      tally = EventReviewerGroup.sync_all
+      tally.empty? ? "events group up to date" : "events group: #{tally.map { |result, count| "#{count} #{result}" }.join(', ')}"
     rescue GoogleGroupClient::Error => e
       Rails.logger.error("events group: #{e.message}")
       "events group not checked: #{e.message}"

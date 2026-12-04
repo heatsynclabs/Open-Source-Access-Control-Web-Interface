@@ -51,6 +51,14 @@ class GoogleCalendarClient
     @google.parse(response)
   end
 
+  # For `rails event_requests:check_google`: the calendar can be read with
+  # this key. Writing is only tried by a real approval.
+  def check
+    response = @google.request(:get, "#{events_url}?maxResults=1")
+    return "can read #{@calendar_id} as #{@google.email}" if response.is_a?(Net::HTTPSuccess)
+    raise Error, "Google answered #{response.code}: #{@google.error_text(response)}"
+  end
+
   private
 
   def events_url = "#{API}/calendars/#{escape(@calendar_id)}/events"

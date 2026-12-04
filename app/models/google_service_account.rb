@@ -4,11 +4,13 @@ require "base64"
 
 # Signs in to Google as a service account (a robot account with its own JSON
 # key) and makes the HTTP calls. Shared by GoogleCalendarClient and
-# GoogleGroupClient, so each asks only for the one scope it needs.
+# GoogleGroupClient, so each asks only for the one scope it needs. The
+# service account acts as itself: it has only what it was given (editor on
+# one calendar, owner of one group), never another user's access.
 #
-# subject: the Workspace user to act as, for a key given domain-wide
-# delegation. Leave it out when the service account itself was given the
-# access (shared on a calendar, or an admin role in the Admin console).
+# The key (GOOGLE_SERVICE_ACCOUNT_JSON) may be the JSON file as is, or the
+# same file base64 encoded, which survives env var editors that mangle
+# quotes and new lines.
 #
 # A token lasts an hour and is kept in memory for 50 minutes.
 class GoogleServiceAccount
@@ -16,14 +18,23 @@ class GoogleServiceAccount
 
   TIMEOUT = 10
 
-  def initialize(key_json, scope:, subject: nil)
-    @key = JSON.parse(key_json.to_s)
-    raise Error, "GOOGLE_SERVICE_ACCOUNT_JSON is not a JSON key" unless @key.is_a?(Hash)
-    @scope = scope
-    @subject = subject.presence
+  def self.read_key(value)
+    text = value.to_s.strip
+    text = Base64.decode64(text) unless text.start_with?("{")
+    key = JSON.parse(text)
+    raise Error, "GOOGLE_SERVICE_ACCOUNT_JSON is not a JSON key" unless key.is_a?(Hash)
+    key
   rescue JSON::ParserError
     raise Error, "GOOGLE_SERVICE_ACCOUNT_JSON is not a JSON key"
   end
+
+  def initialize(key_json, scope:)
+    @key = self.class.read_key(key_json)
+    @scope = scope
+  end
+
+  # The service account's own address, for checks and messages.
+  def email = @key["client_email"].to_s
 
   # verb: :get, :post, :put or :delete. Returns the Net::HTTPResponse.
   def request(verb, url, body = nil)
@@ -62,7 +73,7 @@ class GoogleServiceAccount
   private
 
   def access_token
-    cache_key = [@key["client_email"], @scope, @subject]
+    cache_key = [@key["client_email"], @scope]
     cached = self.class.token_cache[cache_key]
     return cached[:token] if cached && cached[:until] > Time.current
 
@@ -84,7 +95,6 @@ class GoogleServiceAccount
     now = Time.current.to_i
     header = { alg: "RS256", typ: "JWT" }
     claims = { iss: @key.fetch("client_email"), scope: @scope, aud: audience, iat: now, exp: now + 3600 }
-    claims[:sub] = @subject if @subject
     unsigned = [header, claims].map { |part| Base64.urlsafe_encode64(part.to_json, padding: false) }.join(".")
     key = OpenSSL::PKey::RSA.new(@key.fetch("private_key"))
     "#{unsigned}.#{Base64.urlsafe_encode64(key.sign(OpenSSL::Digest::SHA256.new, unsigned), padding: false)}"

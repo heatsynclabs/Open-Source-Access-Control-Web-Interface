@@ -3,25 +3,39 @@
 # to events@ (new requests, replies, the morning list); someone no longer a
 # reviewer is taken out. See docs/event-requests.md.
 #
-# users.events_group_email is the address the site put in the group. Only
-# that address is ever taken out, so people added to the group by hand (the
-# Board, say) are left alone. Owners and managers of the group are never
-# taken out by the site either; the note on the profile says so.
+# users.events_group_email is the address the site put in the group (or
+# found already there when the person was ticked). Only that address is
+# ever taken out, so people who were never ticked (the Board, say) are left
+# alone. Owners and managers of the group are never taken out by the site;
+# the note on the profile says so.
 #
 # Runs when the role or the email changes (EventReviewerGroupJob), and again
 # each morning from the daily check, which retries anything that failed.
 # Without EVENTS_GROUP set (GoogleGroupClient.configured?) it does nothing.
 class EventReviewerGroup
+  # Namespace for the Postgres advisory lock that keeps two syncs of the
+  # same person (a tick and a quick untick) from running at once.
+  LOCK = 4_701
+
+  # A tally of what happened, e.g. { added: 1, failed: 1 }.
   def self.sync_all(client: nil)
-    return 0 unless GoogleGroupClient.configured? || client
+    return {} unless GoogleGroupClient.configured? || client
     client ||= GoogleGroupClient.new
     users = User.where(events_reviewer: true).or(User.where.not(events_group_email: nil))
-    users.to_a.count { |user| new(user, client).sync != :unchanged }
+    users.to_a.map { |user| sync(user, client: client) }.reject { |result| result == :unchanged }.tally
   end
 
   def self.sync(user, client: nil)
     return :off unless GoogleGroupClient.configured? || client
-    new(user, client || GoogleGroupClient.new).sync
+    User.transaction do
+      User.connection.execute("SELECT pg_advisory_xact_lock(#{LOCK}, #{user.id.to_i})")
+      user.reload
+      new(user, client || GoogleGroupClient.new).sync
+    end
+  rescue GoogleGroupClient::Error => e # a key that can't be read
+    Rails.logger.error("events group: user #{user.id}: #{e.message}")
+    user.update_columns(events_group_note: "Could not update #{GoogleGroupClient.group}: #{e.message}".truncate(250))
+    :failed
   end
 
   # A deleted user's address, if the site had put it in the group.
