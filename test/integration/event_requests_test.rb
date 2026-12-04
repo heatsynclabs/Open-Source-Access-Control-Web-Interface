@@ -486,6 +486,20 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_raises(GoogleCalendarClient::Error) { client.insert_event({ id: "hslreq1" }) }
   end
 
+  test "the calendar check asks Google what the key may do there" do
+    client = GoogleCalendarClient.new(calendar_id: "test@group.calendar.google.com",
+                                      key_json: { client_email: "bot@x.iam.gserviceaccount.com" }.to_json)
+    google = client.instance_variable_get(:@google)
+    answer = lambda do |role|
+      Net::HTTPOK.new("1.1", "200", "").tap { |r| r.instance_variable_set(:@body, { accessRole: role, items: [] }.to_json); r.instance_variable_set(:@read, true) }
+    end
+    google.define_singleton_method(:request) { |*| answer.("writer") }
+    assert_includes client.check, "can make changes to"
+    google.define_singleton_method(:request) { |*| answer.("reader") }
+    error = assert_raises(GoogleCalendarClient::Error) { client.check }
+    assert_includes error.message, "has reader access"
+  end
+
   test "the calendar text leads with cost and sign-up, without tags" do
     request = saved_request(description: %(Bring $5 for parts. <a href="https://elsewhere.example">More</a> Tom & Jerry.))
     text = EventRequest::CalendarEntry.new(request).description

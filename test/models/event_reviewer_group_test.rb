@@ -195,6 +195,17 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     assert_equal :removed, client.remove("rae@example.com")
     assert_equal "bot@x.iam.gserviceaccount.com is an owner of events-test@example.org", client.check
 
+    maybe_missing = reply(Net::HTTPForbidden, "403", { error: { message: "Error(2028): Permission denied for resource x (or it may not exist)." } })
+    client, = client_with(lambda do |verb, url|
+      next group if url.include?("groups:lookup")
+      next maybe_missing if url.include?("memberships:lookup")
+      reply(Net::HTTPOK, "200", { done: true, error: { message: "Member restrictions" } })
+    end)
+    assert_nil client.role_of("rae@example.com")
+    assert_equal :absent, client.remove("rae@example.com")
+    error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
+    assert_includes error.message, "Member restrictions"
+
     client, = client_with(->(*) { reply(Net::HTTPForbidden, "403", { error: { message: "Permission denied" } }) })
     error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
     assert_includes error.message, "is the service account an owner"

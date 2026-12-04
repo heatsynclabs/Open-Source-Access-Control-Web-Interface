@@ -92,9 +92,11 @@ class GoogleServiceAccount
 
   # A JWT signed with the service account's private key (RS256).
   def assertion(audience)
-    now = Time.current.to_i
+    # Dated a minute back, as Google's own libraries do, so a server clock a
+    # little ahead of Google's is not refused; Google allows up to an hour.
+    issued = Time.current.to_i - 60
     header = { alg: "RS256", typ: "JWT" }
-    claims = { iss: @key.fetch("client_email"), scope: @scope, aud: audience, iat: now, exp: now + 3600 }
+    claims = { iss: @key.fetch("client_email"), scope: @scope, aud: audience, iat: issued, exp: issued + 3600 }
     unsigned = [header, claims].map { |part| Base64.urlsafe_encode64(part.to_json, padding: false) }.join(".")
     key = OpenSSL::PKey::RSA.new(@key.fetch("private_key"))
     "#{unsigned}.#{Base64.urlsafe_encode64(key.sign(OpenSSL::Digest::SHA256.new, unsigned), padding: false)}"

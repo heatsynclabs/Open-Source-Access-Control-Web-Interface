@@ -8,6 +8,9 @@ class EventRequest
   class CalendarEntry
     ZONE = "America/Phoenix".freeze
     DAYS = %w[SU MO TU WE TH FR SA].freeze
+    # Characters of text in the "add to Google Calendar" link. Google answers
+    # 414 to very long links, so the rest is pasted from the preview.
+    LINK_TEXT = 1500
 
     def initialize(request)
       @request = request
@@ -79,7 +82,7 @@ class EventRequest
         text: title,
         dates: "#{local_stamp(@request.starts_at)}/#{local_stamp(@request.ends_at)}",
         ctz: ZONE,
-        details: description,
+        details: description.truncate(LINK_TEXT, separator: " "),
         location: EventRequest::LOCATION,
       }
       params[:recur] = "RRULE:#{rrule}" if rrule
