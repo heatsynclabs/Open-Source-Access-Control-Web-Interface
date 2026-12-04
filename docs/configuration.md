@@ -71,6 +71,7 @@ the rest are read straight from the environment.
 | `STAGING_NOTICE` | the text of the staging bar on every page |
 | `STAGING_DB_REFRESH` | unset: load last night's production backup on every deploy. `off`: keep staging's data |
 | `STAGING_HOST` | staging's address |
+| `RUN_MIGRATIONS` | `on` (compose file): run pending migrations when the site starts. Never set on production |
 
 ## Networks (compose file)
 

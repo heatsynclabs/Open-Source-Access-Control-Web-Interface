@@ -81,6 +81,9 @@ services:
       MAIL_PROTOCOL: https
       # Door
       DOOR_JOBS: "off"
+      # Run pending migrations on start (docker-run.sh). Staging's database is
+      # replaced on every deploy, so a by-hand migration would not last.
+      RUN_MIGRATIONS: "on"
       DOOR_BACKEND: ${DOOR_BACKEND:-door_api}
       DOOR_API_URL: ${DOOR_API_URL}
       DOOR_API_KEY: ${DOOR_API_KEY}
