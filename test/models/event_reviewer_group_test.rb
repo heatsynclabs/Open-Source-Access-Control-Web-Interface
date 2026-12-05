@@ -196,8 +196,10 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     assert_equal "bot@x.iam.gserviceaccount.com is an owner of events-test@example.org", client.check
 
     maybe_missing = reply(Net::HTTPForbidden, "403", { error: { message: "Error(2028): Permission denied for resource x (or it may not exist)." } })
+    owner = reply(Net::HTTPOK, "200", { name: "groups/g1/memberships/bot", roles: [{ name: "MEMBER" }, { name: "OWNER" }] })
     client, = client_with(lambda do |verb, url|
       next group if url.include?("groups:lookup")
+      next owner if url.include?("bot%40x") || url.end_with?("/memberships/bot")
       next maybe_missing if url.include?("memberships:lookup")
       reply(Net::HTTPOK, "200", { done: true, error: { message: "Member restrictions" } })
     end)
@@ -205,6 +207,15 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     assert_equal :absent, client.remove("rae@example.com")
     error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
     assert_includes error.message, "Member restrictions"
+
+    # The same 403 when the service account is no longer an owner: an error, not "absent".
+    client, = client_with(lambda do |verb, url|
+      next group if url.include?("groups:lookup")
+      next maybe_missing if url.include?("memberships:lookup")
+      reply(Net::HTTPOK, "200", { done: true })
+    end)
+    error = assert_raises(GoogleGroupClient::Error) { client.remove("rae@example.com") }
+    assert_includes error.message, "is not an owner"
 
     client, = client_with(->(*) { reply(Net::HTTPForbidden, "403", { error: { message: "Permission denied" } }) })
     error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }

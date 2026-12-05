@@ -86,14 +86,25 @@ class GoogleGroupClient
     end
   end
 
+  def still_owner?
+    return @still_owner if defined?(@still_owner)
+    role = role_of(service_account)
+    raise Error, "#{service_account} is not an owner of #{@group} (it is #{role&.downcase || 'not in it'})" unless role == "OWNER"
+    @still_owner = true
+  end
+
   # "groups/abc123/memberships/xyz", or nil when the email is not a member.
   def membership_name(email)
     response = @google.request(:get, "#{API}/#{group_name}/memberships:lookup?memberKey.id=#{escape(email)}")
     return nil if response.code == "404"
     # For someone not in the group Google sometimes answers 403 "Permission
-    # denied ... (or it may not exist)" instead. The group itself was found
-    # a moment ago (group_name), so that means not a member.
-    return nil if response.code == "403" && @google.error_text(response).include?("may not exist")
+    # denied ... (or it may not exist)" instead. The same words come back if
+    # the service account lost its owner role, so that is checked first:
+    # otherwise an untick would quietly leave the person in the group.
+    if response.code == "403" && @google.error_text(response).include?("may not exist")
+      return nil if email.to_s.downcase == service_account.downcase # still_owner? says so plainly
+      return nil if still_owner?
+    end
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
     @google.parse(response)["name"].presence
   end
