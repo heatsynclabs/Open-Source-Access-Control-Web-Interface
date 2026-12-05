@@ -15,7 +15,7 @@ keeps reminding events@ until each one is answered.
    what kind of event it is (class or workshop, meetup or group, social or open night,
    talk or demo, something else), does it repeat, and a sign-up link. A class also gets
    asked whether it certifies anyone on a tool and its prerequisite; the other kinds
-   don't see those questions. The reviewers' checklist follows the kind too: the class
+   don't see those questions (answers typed before switching away from class are dropped). The reviewers' checklist follows the kind too: the class
    lines only for a class, the 70/30 split only for a paid class, and for other paid
    events a line to agree where the money goes.
 2. **The site saves it**, then emails events@ (the "Event requests to" setting) with
@@ -48,7 +48,9 @@ waits, write to the reviewers, and withdraw it. Each of those goes to events@ by
 notes; lines read "a reviewer".
 
 **Reopen** undoes a decision. Once an event is on the calendar, the page can't take it
-off Google; remove it there by hand, then use **Reopen (taken off the calendar)**.
+off Google; remove it there by hand, then use **Reopen (taken off the calendar)**. With a
+Google key, Reopen first checks the event is really gone, and if Google can't be asked
+just then, it waits rather than guess.
 **Edit details** on an event already on the calendar changes the request only; the page
 says so, and the Google event has to be changed by hand too.
 

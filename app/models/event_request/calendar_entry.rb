@@ -16,7 +16,9 @@ class EventRequest
       @request = request
     end
 
-    def title = @request.title
+    # Every typed field goes through strip_tags, not only the description:
+    # the public calendar shows links, and none should come from the form.
+    def title = strip_tags(@request.title.to_s)
 
     # Tags out. "<" and ">" stay escaped, so a tag typed as entities can't
     # come back as a real one; "&" and quotes read as typed.
@@ -34,7 +36,7 @@ class EventRequest
       # "$" amount and sign-up link it finds, so a "$5 for parts" in the text
       # must not become the price. Tags are taken out: the text goes to the
       # public calendar as the person typed it, never as links or pictures.
-      [lines.compact.join("\n"), strip_tags(@request.description.to_s).strip].reject(&:blank?).join("\n\n")
+      [strip_tags(lines.compact.join("\n")), strip_tags(@request.description.to_s).strip].reject(&:blank?).join("\n\n")
     end
 
     def cost_line

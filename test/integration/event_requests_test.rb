@@ -629,4 +629,39 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     end
     assert request.reload.open?
   end
+
+  test "Reopen waits when Google can't be asked" do
+    request = saved_request
+    reviewer = member(reviewer: true)
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqy")
+    down = Object.new
+    down.define_singleton_method(:find_event) { |_id| raise GoogleCalendarClient::Error, "execution expired" }
+    sign_in reviewer
+    GoogleCalendarClient.stub(:configured?, true) do
+      GoogleCalendarClient.stub(:new, down) { post reopen_event_request_path(request), params: { removed: 1 } }
+    end
+    assert_equal "approved", request.reload.status
+    assert_includes flash[:alert], "Could not check Google Calendar"
+  end
+
+  test "no field takes a link to the calendar, and a meetup drops class answers" do
+    request = saved_request(title: %(Solder <b>night</b>), cost_nonmember: %(<a href="https://phish.example">Register</a>),
+                            prerequisites: %(<img src="x">None))
+    entry = EventRequest::CalendarEntry.new(request)
+    refute_includes entry.description, "<a"
+    refute_includes entry.description, "<img"
+    assert_equal "Solder night", entry.title
+    refute saved_request.tap { |r| r.registration_url = %(https://x.example/"><script>) }.valid?
+
+    meetup = saved_request(event_type: "meetup", certifies_on: "Laser cutter", prerequisites: "Laser class")
+    assert_nil meetup.certifies_on
+    assert_nil meetup.prerequisites
+  end
+
+  test "writing to the person who asked shows them it is being reviewed" do
+    request = saved_request
+    sign_in member(reviewer: true)
+    post message_event_request_path(request), params: { body: "Can you do a later start?" }
+    assert_equal "in_review", request.reload.status
+  end
 end
