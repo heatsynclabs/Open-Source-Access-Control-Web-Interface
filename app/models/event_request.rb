@@ -79,6 +79,9 @@ class EventRequest < ActiveRecord::Base
   # Yes/no answers sent empty are a no, never a database error.
   before_validation { self.host_needed = false if host_needed.nil? }
   before_validation { self.dates_flexible = false if dates_flexible.nil? }
+  # Class answers given before the kind was changed are dropped, so a meetup
+  # never goes on the calendar as certifying anyone.
+  before_validation { self.certifies_on = self.prerequisites = nil unless class? }
 
   validates :contact_name, :contact_email, :title, :starts_on, :start_time, :duration_hours, :description, presence: true
   validates :contact_phone, presence: true, on: :public_form
@@ -89,7 +92,7 @@ class EventRequest < ActiveRecord::Base
   validates :status, inclusion: { in: STATUSES }
   validates :event_type, inclusion: { in: EVENT_TYPES.keys, message: "needs choosing" }
   validates :repeats, inclusion: { in: REPEATS.keys }
-  validates :registration_url, format: { with: %r{\Ahttps?://\S+\z}i, message: "should start with https://" }, allow_blank: true
+  validates :registration_url, format: { with: %r{\Ahttps?://[^\s<>"']+\z}i, message: "should start with https://" }, allow_blank: true
   validates :title, length: { maximum: 120 }
   validates :contact_name, :contact_email, :contact_phone, :cost_nonmember, :cost_member, :minimum_age,
             :repeat_notes, :certifies_on, :prerequisites, length: { maximum: 200 }

@@ -45,17 +45,20 @@
             <% if r.google_event_url %><%= link_to "Open it in Google Calendar", r.google_event_url, target: "_blank", rel: "noopener" %>.<% end %></p>
         <% else %>
           <p>Approved, but not on the calendar yet. It stays on the morning list until it is.</p>
+          <% if @google %>
+            <%# Send again first: a try that timed out may have made the event already,
+                and sending again finds it under its own id, where adding by hand would make a second. %>
+            <p><%= button_to "Try sending it to Google again", publish_event_request_path(r), class: "btn primary" %>
+              <span class="hint">Finds the event if the last try made it after all, so it is never added twice. Only if this keeps failing, add it by hand:</span></p>
+          <% end %>
           <ol class="event-steps">
-            <li><%= link_to @entry.add_link, class: "btn primary", target: "_blank", rel: "noopener" do %><%= lucide_icon "calendar-plus" %> Add to Google Calendar<% end %>
+            <li><%= link_to @entry.add_link, class: "btn#{' primary' unless @google}", target: "_blank", rel: "noopener" do %><%= lucide_icon "calendar-plus" %> Add to Google Calendar<% end %>
               <span class="hint">Opens Google with everything filled in. Choose the HeatSync Labs calendar there, then Save.
                 <% if r.repeating? %>Check the repeat there too: it should be <%= r.repeats_phrase %><%= " (#{r.repeat_notes})" if r.repeats == "other" && r.repeat_notes %>. Google does not always fill it in from the link.<% end %>
                 <% if @entry.description.length > EventRequest::CalendarEntry::LINK_TEXT %>The text is cut short in the link; paste the rest from the preview below.<% end %></span></li>
             <li><%= button_to "Mark as on the calendar", publish_event_request_path(r), params: { by_hand: 1 }, class: "btn" %>
               <span class="hint">Tells the person who asked.</span></li>
           </ol>
-          <% if @google %>
-            <%= button_to "Try sending it to Google again", publish_event_request_path(r), class: "btn small" %>
-          <% end %>
         <% end %>
       </section>
     <% end %>

@@ -110,7 +110,7 @@
             <% if @user.events_group_note.present? %>
               <%= @user.events_group_note %>
             <% elsif @user.events_group_email.present? %>
-              Gets events@ mail at <%= @user.events_group_email %>.
+              In <%= GoogleGroupClient.group %> as <%= @user.events_group_email %>, so gets its mail.
             <% else %>
               Ticking this adds their email to <%= GoogleGroupClient.group %>; unticking takes it out.
             <% end %>

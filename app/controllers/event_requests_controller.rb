@@ -64,13 +64,18 @@ class EventRequestsController < ApplicationController
     if @event_request.reviewer && @event_request.reviewer != current_user && params[:confirm].blank?
       return redirect_to(event_request_path(@event_request), alert: ERB::Util.html_escape("#{@event_request.reviewer.name} has this one. Use Take it over if they asked you to."))
     end
-    @event_request.update!(reviewer: current_user, taken_at: Time.current, status: @event_request.open? ? "in_review" : @event_request.status)
+    # Locked and read again, so a withdrawal a moment ago is not overwritten.
+    @event_request.with_lock do
+      @event_request.update!(reviewer: current_user, taken_at: Time.current, status: @event_request.open? ? "in_review" : @event_request.status)
+    end
     @event_request.log!("taken", current_user)
     redirect_to event_request_path(@event_request), notice: "It is yours. The others see your name on it."
   end
 
   def release
-    @event_request.update!(reviewer: nil, taken_at: nil, status: @event_request.status == "in_review" ? "submitted" : @event_request.status)
+    @event_request.with_lock do
+      @event_request.update!(reviewer: nil, taken_at: nil, status: @event_request.status == "in_review" ? "submitted" : @event_request.status)
+    end
     @event_request.log!("released", current_user)
     redirect_to event_request_path(@event_request), notice: "Back in the queue for anyone to take."
   end
@@ -165,6 +170,9 @@ class EventRequestsController < ApplicationController
     return redirect_to(event_request_path(@event_request)) if @event_request.open?
     found_on_google if @event_request.approved? && !@event_request.on_calendar?
     was_on_calendar = @event_request.on_calendar?
+    if was_on_calendar && params[:removed].present? && (problem = google_lookup_problem)
+      return redirect_to(event_request_path(@event_request), alert: ERB::Util.html_escape("Could not check Google Calendar just now (#{problem}). Try again in a minute."))
+    end
     if was_on_calendar && (params[:removed].blank? || still_on_google?)
       return redirect_to(event_request_path(@event_request), alert: "It is on the calendar. Remove it in Google Calendar first, then reopen it here.")
     end
@@ -218,13 +226,21 @@ class EventRequestsController < ApplicationController
   end
 
   # With a Google key, check the event really is gone before believing it.
+  # If Google can't be asked (a timeout, an error), Reopen waits: going ahead
+  # could leave a declined event on the public calendar.
   def still_on_google?
     return false unless GoogleCalendarClient.configured? && @event_request.google_event_id
-    event = GoogleCalendarClient.new.find_event(@event_request.google_event_id)
-    event.present? && event["status"] != "cancelled"
+    @google_event = GoogleCalendarClient.new.find_event(@event_request.google_event_id) unless defined?(@google_event)
+    @google_event.present? && @google_event["status"] != "cancelled"
+  end
+
+  # Why Google could not be asked, or nil when it answered.
+  def google_lookup_problem
+    still_on_google?
+    nil
   rescue StandardError => e
     Rails.logger.error("event request #{@event_request.reference}: Google lookup failed: #{e.class}: #{e.message}")
-    false
+    e.message.truncate(150)
   end
 
   def require_reviewer
@@ -242,7 +258,9 @@ class EventRequestsController < ApplicationController
 
   def claim_if_unclaimed
     return if @event_request.reviewer
-    @event_request.update!(reviewer: current_user, taken_at: Time.current)
+    # Someone is on it now, so the person who asked sees "Being reviewed".
+    @event_request.update!(reviewer: current_user, taken_at: Time.current,
+                           status: @event_request.status == "submitted" ? "in_review" : @event_request.status)
   end
 
   def publish_to_google
