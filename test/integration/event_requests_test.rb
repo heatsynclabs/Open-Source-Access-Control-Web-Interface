@@ -528,9 +528,16 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     end
     google.define_singleton_method(:request) { |*| answer.("writer") }
     assert_includes client.check, "can make changes to"
+    google.define_singleton_method(:request) { |*| answer.("writerWithoutPrivateAccess") }
+    assert_includes client.check, "can make changes to"
     google.define_singleton_method(:request) { |*| answer.("reader") }
     error = assert_raises(GoogleCalendarClient::Error) { client.check }
     assert_includes error.message, "has reader access"
+    google.define_singleton_method(:request) do |*|
+      Net::HTTPNotFound.new("1.1", "404", "").tap { |r| r.instance_variable_set(:@body, '{"error":{"message":"Not Found"}}'); r.instance_variable_set(:@read, true) }
+    end
+    error = assert_raises(GoogleCalendarClient::Error) { client.check }
+    assert_includes error.message, "is shared with this address"
   end
 
   test "the calendar text leads with cost and sign-up, without tags" do

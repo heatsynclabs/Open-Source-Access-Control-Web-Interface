@@ -85,38 +85,21 @@ Approve, decline and reopen also go in the audit log.
 ## Reviewers and the events@ group
 
 With `EVENTS_GROUP` set, ticking **Event reviewer** on someone's profile puts their
-members-site email in that Google Group, so they get everything sent to events@.
-Unticking takes it out. A changed email moves with them, and deleting the user takes
-them out. The profile shows whether it worked; anything that failed is tried again by
-the daily check.
+members-site email in that Google Group, so they get everything sent to it. Unticking
+takes it out. A changed email moves with them, and deleting the user takes them out. The
+profile shows whether it worked; anything that failed is tried again by the daily check.
 
 The site only takes out an address it put in, or found already there when that person
 was ticked. People who were never ticked (the Board, say) stay, and so does any owner or
 manager of the group, even if unticked (the profile says so). Admins can work the queue
 but are not added to the group unless ticked as reviewers too.
 
-Emails outside heatsynclabs.org work only if the group is classed as external and lets
-its owners add outside members (Google's 2026 internal/external group classes: an
-internal group refuses outside members). Otherwise the profile shows Google's refusal.
-Whether Google takes a plain non-Google address (not a Gmail or Workspace account)
-through this API is not documented; try one before relying on it.
-
-Setting it up (a Workspace super admin does this once; the service account is the one
-the calendar uses):
-
-1. In the Google Cloud project, turn on the **Cloud Identity API**. Make the project
-   inside the heatsynclabs.org organization, so Google counts the service account as
-   internal; then it can join the group without outside members being allowed.
-2. In the Admin console, Directory, Groups, the group, Members, add the service
-   account's full email as an **Owner**, and set it to **No email**. That is the whole
-   of its access: Google lets a group's owners manage its members, so it needs no admin
-   role and can't touch any other group.
-3. Set `EVENTS_GROUP` in Coolify. On staging, use a test group, never events@: staging
-   loads production's users, and its ticks would change the real list.
-4. Run `bundle exec rails event_requests:check_google` in the app's terminal. It changes
-   nothing and says, for the calendar and the group, whether the key works. Then
-   `bundle exec rails event_requests:sync_group` puts the people already ticked in the
-   group now instead of the next morning.
+Emails outside heatsynclabs.org (a Gmail address, say) work only if the group allows
+external members. Since Google's 2026 group classes (rolled out by July 2026), a group
+that does not is "internal" and refuses outside members, even from its owners; the
+profile then shows Google's refusal. Whether Google takes an address with no Google
+account at all is not documented; Google's reference says the member should be an
+existing user or group.
 
 ## Settings
 
@@ -124,28 +107,103 @@ the calendar uses):
 |---|---|---|
 | Settings page | Event requests to | where new requests, replies and the daily list go. Default `events@heatsynclabs.org` (or `EVENTS_EMAIL`) |
 | Settings page | Event requests backup | who gets requests open over 3 days. Empty: nobody (they are still marked on the list). Default `EVENTS_BACKUP_EMAIL` |
-| Coolify | `GOOGLE_CALENDAR_ID` | the calendar approved events go on |
+| Coolify | `GOOGLE_CALENDAR_ID` | the calendar approved events go on. Empty: reviewers add them by hand |
 | Coolify | `GOOGLE_SERVICE_ACCOUNT_JSON` | a Google service account's JSON key (secret), as is or base64 encoded |
 | Coolify | `EVENTS_GROUP` | the Google Group reviewers are kept in, e.g. `events@heatsynclabs.org`. Empty: managed by hand |
 
-### Putting events on Google Calendar automatically
+## Google setup
 
-1. In a Google Cloud project the lab owns, turn on the Google Calendar API and create a
-   service account. Create a JSON key for it. If Google says key creation is disabled,
-   the organization policy "Disable service account key creation" is on (Google turns it
-   on for new organizations); an Organization Policy Administrator can turn it off for
-   this one project.
-2. In Google Calendar, share **one** calendar with the service account's email, with
-   "Make changes to events". It gets no other access. For staging, use a test calendar,
-   never the public lab calendar. The service account's address is outside
-   heatsynclabs.org, so if the share box won't offer "Make changes to events", the
-   Workspace setting Calendar, "External sharing options for secondary calendars" is
-   capping it; it has to allow outsiders to change calendars.
-3. Set `GOOGLE_CALENDAR_ID` and `GOOGLE_SERVICE_ACCOUNT_JSON` on the app in Coolify and
-   redeploy. The key can be pasted as the JSON file, or base64 encoded
-   (`base64 -i key.json | tr -d '\n'`) if the editor mangles it.
-4. `bundle exec rails event_requests:check_google` says whether the calendar can be read
-   with the key.
+One service account and one key do both jobs. It acts only as itself: it can change
+events on the one calendar shared with it, and the members of the one group it owns. It
+has no admin role and no domain-wide delegation. HeatSync is on Google Workspace for
+Nonprofits; nothing here needs a paid edition or a Cloud billing account (the Calendar
+API's standard quota is free and needs no billing; Google does not say either way for
+the Cloud Identity API, so if enabling it asks for billing, stop there and look again). Each part is
+optional: without the calendar settings reviewers add events by hand, without
+`EVENTS_GROUP` the group is managed by hand.
+
+### 1. The service account (a super admin, once)
+
+1. Admin console, Apps, Additional Google services: **Google Cloud** is on.
+2. At console.cloud.google.com, signed in with a heatsynclabs.org super admin account,
+   create a project **inside the heatsynclabs.org organization** (the project picker
+   shows the organization; no billing account is needed). Inside the organization,
+   Google counts the service account as internal, so it can own a group that takes no
+   outside members.
+3. APIs and services, Library: enable **Google Calendar API** and **Cloud Identity API**.
+4. IAM and admin, Service accounts, Create. Give it a name (e.g. `members-site`); skip
+   the optional role and access steps. Note its email (`...@PROJECT.iam.gserviceaccount.com`).
+5. On the service account, Keys, Add key, Create new key, JSON. The file downloads once.
+   - If Google says key creation is disabled: organizations made on or after May 3, 2024
+     have the policy "Disable service account key creation" on by default. Nobody holds
+     the role to change it by default. With the **organization** selected in the
+     picker, IAM, Grant access: give yourself **Organization Policy Administrator**.
+     Then with the **project** selected: Organization policies, find "Disable service
+     account key creation" (`iam.disableServiceAccountKeyCreation`; check
+     `iam.managed.disableServiceAccountKeyCreation` too, it may be the one shown),
+     Manage policy, Override parent's policy, Add a rule, Enforcement **Off**, Set
+     policy. This changes this one project only.
+6. Keep the key file safe and put it only in Coolify. Delete it from the computer after.
+
+### 2. The group
+
+1. Admin console, Apps, Google Workspace, Groups for Business, Sharing settings: users
+   can create groups (Google requires it for the Groups API). If reviewers will use
+   outside emails, also turn on "Group owners can allow external members".
+2. Directory, Groups, the group, Members, Add members: the service account's full email,
+   Add to group. Then change its **Role** to **Owner** and Save. It has no mailbox, so
+   in Google Groups (groups.google.com, the group, Members) set its subscription to
+   **No email** if Google offers it.
+3. The group's Access settings: **Who can manage members** includes owners, and the group
+   is not locked (only admins change a locked group's members). For outside emails,
+   **Allow external members in the group** on, for users and admins.
+4. **Who can post**: for events@, it must take mail from `no-reply@heatsynclabs.org`, the
+   site's sender (see Going to production). For a staging test group, "Anyone on the web"
+   lets you test forwarding from any address.
+5. Set `EVENTS_GROUP` in Coolify. On staging, a test group, never events@: staging loads
+   production's users, and its ticks would change the real list.
+
+### 3. The calendar
+
+1. In Google Calendar, the calendar's Settings and sharing, Share with specific people:
+   the service account's email, with **Make changes and see event details** (the older
+   name was "Make changes to events"; "Make changes (see private events as free/busy)"
+   works too). For staging, a test calendar, never the public lab calendar.
+2. If the box won't offer a "Make changes" option, the service account counts as outside
+   the domain and the Workspace setting is capping it: Admin console, Apps, Google
+   Workspace, Calendar, General settings, external sharing for **secondary** calendars,
+   set to "Share all information, and outsiders can change calendars". This applies to
+   every secondary calendar in the domain (Google can't set it per group of users) and
+   can take up to 24 hours. Try the share first; change this only if needed.
+3. The calendar's ID is under Integrate calendar (`...@group.calendar.google.com`).
+4. Set `GOOGLE_CALENDAR_ID` in Coolify.
+
+### 4. Coolify and the check
+
+1. Set `GOOGLE_SERVICE_ACCOUNT_JSON` on the app. The key can be pasted as the JSON file,
+   or base64 encoded (`base64 -i key.json | tr -d '\n'`) if the editor mangles it.
+   Redeploy.
+2. In the app's terminal: `bundle exec rails event_requests:check_google`. It changes
+   nothing and prints, for the calendar and the group, either "ok" or what is wrong in
+   words (wrong ID, not shared, read-only, not an owner, API not enabled, bad key).
+3. `bundle exec rails event_requests:sync_group` puts people already ticked in the group
+   now instead of the next morning.
+
+### Testing on staging
+
+Staging mail never leaves the box (Mailpit, `http://172.22.110.200:8025`, lab network
+only), so alerts to events@ are read there; group forwarding is tested by mailing the
+test group directly.
+
+- Tick only your own profile. Staging has production's members; ticking anyone else puts
+  their real email in the test group.
+- Every staging deploy reloads the database, and the site forgets who it put in the
+  group. Test without redeploying in between, and empty the test group by hand after.
+- Once production has reviewers, staging's copy of them says they are in the group (they
+  are, in events@, not the test group). The site leaves them alone unless their tick or
+  email changes on staging, so don't change them there.
+
+### On the calendar
 
 Each event gets a fixed id from its request, so sending it twice never makes two events.
 If Google already has that id (a try that timed out but went through, or an event taken
@@ -171,7 +229,22 @@ and every sign-in would fail until someone ran it. So it goes in two steps:
 2. Merge the rest of the feature to `main`.
 
 Then set the Coolify scheduled task (`bundle exec rails event_requests:daily`, each
-morning), the two settings on the Settings page, and the Google settings above.
+morning), the two settings on the Settings page, and the Google settings above, with the
+real lab calendar and events@.
+
+Before relying on email, check these on production with a first test request, since
+staging can't send real mail:
+
+- **events@ is a Google Group**, not a user's alias (Admin console, Directory, Groups).
+  Only a group can be kept in step with the reviewer role.
+- **The alert reaches events@.** The site sends from `no-reply@heatsynclabs.org`
+  through production's Gmail SMTP login, which may send it as that login's own address
+  unless no-reply@ is set up as a "Send mail as" address there. Either way the group's
+  **Who can post** must accept it.
+- **Reply reaches the person who asked.** The alerts carry their address as Reply-To.
+  Set the group's **Post replies to** (Google Groups, group settings, Email options) to
+  "A recipient that the sender chooses", then reply to a test alert. If the reply goes to
+  the group instead, reviewers write from the request page (which keeps the history).
 
 ## In the code
 

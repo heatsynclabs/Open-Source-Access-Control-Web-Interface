@@ -256,11 +256,15 @@ class EventRequestsController < ApplicationController
     redirect_to event_request_path(@event_request), alert: "It is #{@event_request.status_label.downcase} already. Reopen it first to change the decision."
   end
 
+  # Locked and read again first: a withdrawal a moment ago stays withdrawn,
+  # and decide! then finds it closed.
   def claim_if_unclaimed
-    return if @event_request.reviewer
-    # Someone is on it now, so the person who asked sees "Being reviewed".
-    @event_request.update!(reviewer: current_user, taken_at: Time.current,
-                           status: @event_request.status == "submitted" ? "in_review" : @event_request.status)
+    @event_request.with_lock do
+      next if @event_request.reviewer
+      # Someone is on it now, so the person who asked sees "Being reviewed".
+      @event_request.update!(reviewer: current_user, taken_at: Time.current,
+                             status: @event_request.status == "submitted" ? "in_review" : @event_request.status)
+    end
   end
 
   def publish_to_google

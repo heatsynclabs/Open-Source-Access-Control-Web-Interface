@@ -1,5 +1,5 @@
 # Writes events to one Google Calendar as a Google service account: a robot
-# account with its own key, given "Make changes to events" on that one
+# account with its own key, given "Make changes and see event details" on that one
 # calendar and nothing else. Used to put approved event requests on the
 # calendar (EventRequest::CalendarEntry).
 #
@@ -56,10 +56,15 @@ class GoogleCalendarClient
   # add events. Changes nothing.
   def check
     response = @google.request(:get, "#{events_url}?maxResults=1")
+    if response.code == "404"
+      raise Error, "#{@google.email} can't see #{@calendar_id}: check GOOGLE_CALENDAR_ID, and that the calendar is shared with this address"
+    end
     raise Error, "Google answered #{response.code}: #{@google.error_text(response)}" unless response.is_a?(Net::HTTPSuccess)
     role = @google.parse(response)["accessRole"].to_s
-    unless %w[writer owner].include?(role)
-      raise Error, "#{@google.email} has #{role.presence || 'no'} access to #{@calendar_id}; share it with \"Make changes to events\""
+    # writerWithoutPrivateAccess: shared with "Make changes (see private
+    # events as free/busy)", which can add events too.
+    unless %w[writer writerWithoutPrivateAccess owner].include?(role)
+      raise Error, "#{@google.email} has #{role.presence || 'no'} access to #{@calendar_id}; share it with \"Make changes and see event details\""
     end
     "#{@google.email} can make changes to #{@calendar_id}"
   end
