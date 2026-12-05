@@ -19,7 +19,7 @@ keeps reminding events@ until each one is answered.
    (`/events/requests/<token>`). The receipt leaves out the description and the other
    long answers on purpose: anyone can type any email address into the form, so the
    receipt should not carry much of a stranger's text. Everything is on the status page.
-3. **A reviewer takes it** (Event requests in the Events menu). Their name goes on it so
+3. **A reviewer takes it** (Event requests, in the Admin menu for admins or the Events menu for other reviewers). Their name goes on it so
    two people do not answer the same one. Anyone in the queue can still act on it, and
    Take it over moves it to them.
 4. **The reviewer checks it**: the same day on the lab calendar, with anything that

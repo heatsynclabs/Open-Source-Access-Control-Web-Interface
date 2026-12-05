@@ -18,22 +18,26 @@ module NavigationHelper
 
   # One menu per role, each holding only the pages the person may use:
   # [[label, [NavLink, ...]], ...]. A role with no pages is left out.
+  #
+  # Event requests sit in the Admin menu when there is one, so a full admin
+  # header keeps to one row; a reviewer who is not an admin gets an Events
+  # menu of their own.
   def role_nav_groups
+    requests = (NavLink.new("Event requests", event_requests_path, %w[event_requests]) if can?(:review, EventRequest))
+    admin = [
+      (NavLink.new("Access cards", cards_path, %w[cards]) if can?(:manage, Card)),
+      (NavLink.new("Door log", door_logs_path, %w[door_logs]) if can?(:read, DoorLog)),
+      (NavLink.new("Waivers", contracts_path, %w[contracts]) if can?(:read, Contract)),
+      (NavLink.new("Audit log", audit_events_path, %w[audit_events]) if can?(:read, AuditEvent)),
+      (NavLink.new("Settings", settings_path, %w[settings]) if can?(:read, Setting)),
+    ].compact
     groups = [
       ["Treasurer", [
         (NavLink.new("Payments", payments_path, %w[payments]) if can?(:create, Payment)),
         (NavLink.new("PayPal", paypal_csvs_path, %w[paypal_csvs]) if can?(:manage, PaypalCsv)),
       ]],
-      ["Events", [
-        (NavLink.new("Event requests", event_requests_path, %w[event_requests]) if can?(:review, EventRequest)),
-      ]],
-      ["Admin", [
-        (NavLink.new("Access cards", cards_path, %w[cards]) if can?(:manage, Card)),
-        (NavLink.new("Door log", door_logs_path, %w[door_logs]) if can?(:read, DoorLog)),
-        (NavLink.new("Waivers", contracts_path, %w[contracts]) if can?(:read, Contract)),
-        (NavLink.new("Audit log", audit_events_path, %w[audit_events]) if can?(:read, AuditEvent)),
-        (NavLink.new("Settings", settings_path, %w[settings]) if can?(:read, Setting)),
-      ]],
+      ["Events", [(requests if admin.empty?)]],
+      ["Admin", [(requests if admin.any?), *admin]],
     ]
     groups.map { |label, links| [label, links.compact] }.reject { |_label, links| links.empty? }
   end
