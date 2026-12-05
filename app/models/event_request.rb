@@ -20,21 +20,36 @@ class EventRequest < ActiveRecord::Base
     "other" => "Something else (say below)",
   }.freeze
 
+  # What kind of event: the label, and a line that says what fits. A class
+  # gets the class questions (certification, prerequisite) and their
+  # checklist lines; the others don't.
+  EVENT_TYPES = {
+    "class" => ["Class or workshop", "People learn a skill or make something."],
+    "meetup" => ["Meetup or group", "A group that meets: a users group, study group, club or book club."],
+    "social" => ["Social or open night", "Game night, craft night, a party, a hangout."],
+    "talk" => ["Talk or demo", "Someone presents or shows something; people watch and ask."],
+    "other" => ["Something else", "Say what it is in the description."],
+  }.freeze
+
   # The old form's choices, kept as they were.
   AGES = ["None", "Under 10", "10-18", "18+"].freeze
 
   # What a reviewer looks at before saying yes. Guidance, not a gate: each
   # tick is kept with who ticked it.
+  # Every line; checklist_items picks the ones for this request.
   CHECKLIST = {
     "mission" => "Fits the lab's non-profit educational mission",
     "calendar" => "No clash on the calendar (see That day at the lab)",
     "opener" => "Someone with a card can open the lab and stay for it",
     "outcome" => "Says what people will make or learn",
+    "about" => "Says what happens and who it is for",
     "certifies" => "Says whether it certifies anyone on a tool",
     "prerequisite" => "Says the prerequisite, or that there is none",
     "cost" => "States the cost, or that it is free",
     "split" => "Paid class: the host knows 70% of the profit goes to them, 30% to the lab",
+    "money" => "Paid event: who gets the money is agreed with the lab (the 70/30 split is the rule for classes)",
   }.freeze
+  CLASS_ONLY = %w[outcome certifies prerequisite split].freeze
 
   ESCALATE_AFTER = 3.days
   LOCATION = "HeatSync Labs, 108 W Main St, Mesa, AZ 85201".freeze
@@ -72,6 +87,7 @@ class EventRequest < ActiveRecord::Base
   validates :duration_hours, numericality: { greater_than: 0, less_than_or_equal_to: 24 }, allow_blank: true
   validates :max_participants, numericality: { only_integer: true, greater_than: 0, less_than: 10_000 }, allow_blank: true
   validates :status, inclusion: { in: STATUSES }
+  validates :event_type, inclusion: { in: EVENT_TYPES.keys, message: "needs choosing" }
   validates :repeats, inclusion: { in: REPEATS.keys }
   validates :registration_url, format: { with: %r{\Ahttps?://\S+\z}i, message: "should start with https://" }, allow_blank: true
   validates :title, length: { maximum: 120 }
@@ -172,8 +188,26 @@ class EventRequest < ActiveRecord::Base
     { "submitted" => :warn, "in_review" => :info, "approved" => :ok, "declined" => :err }[status]
   end
 
+  def class? = event_type == "class"
+
+  def event_type_label = EVENT_TYPES.fetch(event_type, EVENT_TYPES["other"]).first
+
+  # The checklist lines that fit this request: the class lines for a class,
+  # the money line only when it costs something.
+  def checklist_items
+    CHECKLIST.select do |key, _label|
+      case key
+      when "about" then !class?
+      when "money" then paid? && !class?
+      when "split" then paid? && class?
+      when *CLASS_ONLY then class?
+      else true
+      end
+    end
+  end
+
   def checklist_done
-    CHECKLIST.keys.count { |key| checklist.dig(key, "by").present? }
+    checklist_items.keys.count { |key| checklist.dig(key, "by").present? }
   end
 
   # Other things on the lab's day: the public calendar's events that day, and

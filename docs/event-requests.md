@@ -12,7 +12,12 @@ keeps reminding events@ until each one is answered.
 
 1. **Someone fills in the form** at `/events/propose` (linked in the footer and on the
    Calendar page). No account is needed. Same questions as the old Google Form, plus:
-   does it repeat, a sign-up link, does it certify anyone on a tool, and the prerequisite.
+   what kind of event it is (class or workshop, meetup or group, social or open night,
+   talk or demo, something else), does it repeat, and a sign-up link. A class also gets
+   asked whether it certifies anyone on a tool and its prerequisite; the other kinds
+   don't see those questions. The reviewers' checklist follows the kind too: the class
+   lines only for a class, the 70/30 split only for a paid class, and for other paid
+   events a line to agree where the money goes.
 2. **The site saves it**, then emails events@ (the "Event requests to" setting) with
    every detail and a link to the request, and sends the person who asked a short receipt:
    the title, the date, their reference (`E0012`) and their **status link**

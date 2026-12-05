@@ -110,9 +110,9 @@
     </section>
 
     <section class="card" id="checklist">
-      <div class="card-head"><h2>Checklist</h2><span class="muted small"><%= r.checklist_done %> of <%= EventRequest::CHECKLIST.size %></span></div>
+      <div class="card-head"><h2>Checklist</h2><span class="muted small"><%= r.checklist_done %> of <%= r.checklist_items.size %></span></div>
       <%= form_with url: checklist_event_request_path(r), class: "form" do %>
-        <% EventRequest::CHECKLIST.each do |key, label| %>
+        <% r.checklist_items.each do |key, label| %>
           <% done = r.checklist[key] %>
           <div class="check">
             <%= check_box_tag "items[]", key, done.present?, id: "check_#{key}" %>

@@ -29,6 +29,7 @@
               <%= link_to r.title, event_request_path(r) %>
               <%= render ChipComponent.new(r.status_label, tone: r.status_tone) %>
               <% if r.overdue? %><%= render ChipComponent.new("Over 3 days", tone: :err) %><% end %>
+              <span class="tag"><%= r.event_type_label %></span>
               <% if r.repeating? %><span class="tag"><%= r.repeats_label %></span><% end %>
               <% if r.paid? %><span class="tag">Paid</span><% end %>
             </div>

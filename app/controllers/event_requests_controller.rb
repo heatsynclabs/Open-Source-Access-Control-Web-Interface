@@ -76,8 +76,8 @@ class EventRequestsController < ApplicationController
   end
 
   def checklist
-    ticked = Array(params[:items]) & EventRequest::CHECKLIST.keys
-    list = EventRequest::CHECKLIST.keys.to_h do |key|
+    ticked = Array(params[:items]) & @event_request.checklist_items.keys
+    list = @event_request.checklist_items.keys.to_h do |key|
       previous = @event_request.checklist[key]
       if ticked.include?(key)
         [key, previous.presence || { "by" => current_user.name, "at" => Time.current.iso8601 }]
@@ -87,7 +87,7 @@ class EventRequestsController < ApplicationController
     end.compact
     if list != @event_request.checklist
       @event_request.update!(checklist: list)
-      @event_request.log!("checklist", current_user, "#{list.size} of #{EventRequest::CHECKLIST.size} ticked")
+      @event_request.log!("checklist", current_user, "#{list.size} of #{@event_request.checklist_items.size} ticked")
     end
     redirect_to event_request_path(@event_request, anchor: "checklist"), notice: "Checklist saved."
   end

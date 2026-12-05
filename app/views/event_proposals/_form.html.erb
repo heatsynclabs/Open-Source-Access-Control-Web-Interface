@@ -21,14 +21,26 @@
     </div>
   </fieldset>
 
-  <fieldset>
+  <fieldset data-controller="event-type">
     <legend>The event</legend>
+    <div class="field wide" role="radiogroup" aria-labelledby="event-type-label">
+      <span class="label" id="event-type-label">What kind of event is it?</span>
+      <div class="event-types">
+        <% EventRequest::EVENT_TYPES.each do |key, (label, hint)| %>
+          <label class="event-type">
+            <%= f.radio_button :event_type, key, required: true, data: { action: "event-type#show" } %>
+            <span><strong><%= label %></strong> <span class="hint"><%= hint %></span></span>
+          </label>
+        <% end %>
+      </div>
+    </div>
     <div class="fields">
       <div class="field wide"><%= f.label :title %><%= f.text_field :title, required: true, maxlength: 120 %></div>
       <div class="field wide"><%= f.label :description %><%= f.text_area :description, required: true, rows: 7, maxlength: 5000 %>
-        <p class="hint">What people will make or learn, who it is for, and what to bring. This is what goes on the calendar.</p></div>
-      <div class="field"><%= f.label :certifies_on, "Does it certify people on a tool?" %><%= f.text_field :certifies_on, maxlength: 200, placeholder: "No, or which tool" %></div>
-      <div class="field"><%= f.label :prerequisites, "Prerequisite" %><%= f.text_field :prerequisites, maxlength: 200, placeholder: "None, or what people need first" %></div>
+        <p class="hint" data-event-type-target="only" data-types="class">What people will make or learn, who it is for, and what to bring. This is what goes on the calendar.</p>
+        <p class="hint" data-event-type-target="only" data-types="meetup social talk other">What happens, who it is for, and anything to bring. This is what goes on the calendar.</p></div>
+      <div class="field" data-event-type-target="only" data-types="class"><%= f.label :certifies_on, "Does it certify people on a tool?" %><%= f.text_field :certifies_on, maxlength: 200, placeholder: "No, or which tool" %></div>
+      <div class="field" data-event-type-target="only" data-types="class"><%= f.label :prerequisites, "Prerequisite" %><%= f.text_field :prerequisites, maxlength: 200, placeholder: "None, or what people need first" %></div>
     </div>
   </fieldset>
 

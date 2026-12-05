@@ -115,6 +115,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_130000) do
     t.string "contact_phone"
     t.bigint "user_id"
     t.string "title", null: false
+    t.string "event_type", default: "other", null: false
     t.date "starts_on", null: false
     t.string "start_time", null: false
     t.decimal "duration_hours", precision: 4, scale: 2, null: false

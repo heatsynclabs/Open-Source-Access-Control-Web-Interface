@@ -34,7 +34,7 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
   def form_fields(overrides = {})
     {
       contact_name: "Ada Host", contact_email: "Ada@Example.com", contact_phone: "480-555-0100",
-      title: "Intro to Soldering", starts_on: (Date.current + 14).to_s, start_time: "19:00", duration_hours: "2",
+      event_type: "class", title: "Intro to Soldering", starts_on: (Date.current + 14).to_s, start_time: "19:00", duration_hours: "2",
       host_needed: "false", cost_nonmember: "25", cost_member: "20", minimum_age: "10-18", max_participants: "8",
       description: "Make a blinky badge and learn to solder.", repeats: "once", certifies_on: "", prerequisites: "None",
       registration_url: "https://guestlist.co/events/123",
@@ -484,6 +484,39 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
 
     google.define_singleton_method(:request) { |*| reply.(Net::HTTPOK, "200", "<html>not json</html>") }
     assert_raises(GoogleCalendarClient::Error) { client.insert_event({ id: "hslreq1" }) }
+  end
+
+  test "any kind of event can be proposed, and the checklist fits the kind" do
+    get new_event_proposal_path
+    EventRequest::EVENT_TYPES.each_value { |label, _hint| assert_includes response.body, label }
+    refute_match(/checked="checked"[^>]*event_type|event_type[^>]*checked="checked"/, response.body)
+
+    propose({ event_type: "meetup", title: "Phoenix Rust meetup", cost_nonmember: "0", cost_member: "",
+              certifies_on: "", prerequisites: "" })
+    meetup = EventRequest.order(:id).last
+    assert_equal "meetup", meetup.event_type
+    assert_equal "Meetup or group", meetup.event_type_label
+    keys = meetup.checklist_items.keys
+    assert_includes keys, "about"
+    refute_includes keys, "certifies"
+    refute_includes keys, "split"
+    refute_includes keys, "money"
+
+    klass = saved_request
+    assert_includes klass.checklist_items.keys, "certifies"
+    assert_includes klass.checklist_items.keys, "split"
+    refute_includes klass.checklist_items.keys, "about"
+
+    paid_social = saved_request(event_type: "social")
+    assert_includes paid_social.checklist_items.keys, "money"
+
+    sign_in member(reviewer: true)
+    get event_request_path(meetup)
+    assert_includes response.body, "Meetup or group"
+    post checklist_event_request_path(meetup), params: { items: %w[mission certifies] }
+    assert_equal %w[mission], meetup.reload.checklist.keys
+
+    assert_not EventRequest.new(event_type: "rave").tap(&:validate).errors[:event_type].empty?
   end
 
   test "the calendar check asks Google what the key may do there" do

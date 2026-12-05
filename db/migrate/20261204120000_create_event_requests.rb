@@ -15,6 +15,8 @@ class CreateEventRequests < ActiveRecord::Migration[7.2]
 
       # The event, in the same questions as the old Google Form
       t.string :title, null: false
+      # class, meetup, social, talk or other (EventRequest::EVENT_TYPES)
+      t.string :event_type, null: false, default: "other"
       t.date :starts_on, null: false
       t.string :start_time, null: false # "19:00", lab time
       t.decimal :duration_hours, precision: 4, scale: 2, null: false
