@@ -6,14 +6,17 @@
     <dt>Email</dt><dd><%= mail_to r.contact_email %></dd>
     <dt>Phone</dt><dd><%= r.contact_phone.present? ? link_to(r.contact_phone, "tel:#{r.contact_phone.gsub(/[^\d+]/, '')}") : "not given" %></dd>
   <% end %>
+  <dt>Kind</dt><dd><%= r.event_type_label %></dd>
   <dt>When</dt><dd><%= r.starts_at ? r.starts_at.strftime("%A %B %-d, %Y, %-l:%M %P") : r.starts_on %>, <%= number_with_precision(r.duration_hours, precision: 2, strip_insignificant_zeros: true) %> hours<% if r.dates_flexible %> <span class="muted">(flexible)</span><% end %></dd>
   <dt>Repeats</dt><dd><%= r.repeats_label %><% if r.repeat_notes %>. <%= r.repeat_notes %><% end %></dd>
   <dt>Cost</dt><dd><%= r.cost_text %></dd>
   <dt>Host needed</dt><dd><%= r.host_needed ? "Yes" : "No" %></dd>
   <dt>Minimum age</dt><dd><%= r.minimum_age.presence || "Not given" %></dd>
   <dt>Up to</dt><dd><%= r.max_participants ? "#{r.max_participants} people" : "Not given" %></dd>
-  <dt>Certifies on</dt><dd><%= r.certifies_on.presence || "Not given" %></dd>
-  <dt>Prerequisite</dt><dd><%= r.prerequisites.presence || "Not given" %></dd>
+  <% if r.class? || r.certifies_on || r.prerequisites %>
+    <dt>Certifies on</dt><dd><%= r.certifies_on.presence || "Not given" %></dd>
+    <dt>Prerequisite</dt><dd><%= r.prerequisites.presence || "Not given" %></dd>
+  <% end %>
   <% if r.registration_url %><dt>Sign-up link</dt><dd><%= link_to r.registration_url.truncate(60), r.registration_url, rel: "noopener nofollow", target: "_blank" %></dd><% end %>
 </dl>
 <h3 class="event-sub">Description</h3>

@@ -7,7 +7,7 @@
 # The request is saved first and events@ is told after (EventRequestAlertJob),
 # so a mail problem never loses a request.
 class EventProposalsController < ApplicationController
-  FIELDS = %i[contact_name contact_email contact_phone title starts_on start_time duration_hours host_needed
+  FIELDS = %i[contact_name contact_email contact_phone event_type title starts_on start_time duration_hours host_needed
               cost_nonmember cost_member minimum_age max_participants description other_info needs_from_lab
               dates_flexible repeats repeat_until repeat_notes registration_url certifies_on prerequisites].freeze
   # Seconds a person takes at least to fill the form; faster is a script.
@@ -30,7 +30,8 @@ class EventProposalsController < ApplicationController
              with: -> { redirect_to event_proposal_path(params[:token]), alert: "That is a lot of messages. Try again later." }
 
   def new
-    @event_request = EventRequest.new(repeats: "once", duration_hours: 2)
+    # No kind chosen yet: the person picks one.
+    @event_request = EventRequest.new(repeats: "once", duration_hours: 2, event_type: nil)
     if user_signed_in?
       @event_request.contact_name = current_user.name
       @event_request.contact_email = current_user.email

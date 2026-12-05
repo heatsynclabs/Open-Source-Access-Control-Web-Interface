@@ -1,4 +1,5 @@
 <%= @event_request.title %>
+Kind: <%= @event_request.event_type_label %>
 When: <%= when_text(@event_request) %>, <%= number_with_precision(@event_request.duration_hours, precision: 2, strip_insignificant_zeros: true) %> hours
 <% if @event_request.dates_flexible %>Dates and times are flexible.
 <% end %>Cost: <%= @event_request.cost_text %>

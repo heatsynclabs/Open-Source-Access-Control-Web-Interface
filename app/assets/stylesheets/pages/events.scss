@@ -7,6 +7,23 @@
   .event-form { max-width: none; }
   .event-aside h2 { font-size: var(--text-lg); }
   .event-choices { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); .check { margin-bottom: 0; } }
+  // What kind of event: one choice per row on phones, a grid on wider screens.
+  .event-types { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+  .event-type {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    padding: var(--space-3);
+    border: 2px solid var(--steel-hi);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    color: var(--bone);
+    input { margin-top: 3px; flex: none; }
+    .hint { display: block; margin-top: 2px; }
+    &:has(input:checked) { border-color: var(--hazard); }
+    &:has(input:focus-visible) { outline: 2px solid var(--hazard); outline-offset: 2px; }
+  }
+
   // The field only scripts fill in.
   .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
