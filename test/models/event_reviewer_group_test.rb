@@ -217,6 +217,15 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     error = assert_raises(GoogleGroupClient::Error) { client.remove("rae@example.com") }
     assert_includes error.message, "is not an owner"
 
+    # An add Google has not finished counts only once the member shows.
+    client, = client_with(lambda do |verb, url|
+      next group if url.include?("groups:lookup")
+      next missing if url.include?("memberships:lookup")
+      reply(Net::HTTPOK, "200", { done: false, name: "operations/o1" })
+    end)
+    error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
+    assert_includes error.message, "not finished"
+
     client, = client_with(->(*) { reply(Net::HTTPForbidden, "403", { error: { message: "Permission denied" } }) })
     error = assert_raises(GoogleGroupClient::Error) { client.add("rae@example.com") }
     assert_includes error.message, "is the service account an owner"

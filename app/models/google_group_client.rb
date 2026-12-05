@@ -36,9 +36,12 @@ class GoogleGroupClient
                                { preferredMemberKey: { id: email }, roles: [{ name: "MEMBER" }] })
     if response.is_a?(Net::HTTPSuccess)
       # The answer is an Operation, which can carry its own error.
-      error = @google.parse(response)["error"]
+      operation = @google.parse(response)
+      error = operation["error"]
       raise Error, "Google could not add #{email}: #{error['message'] || error}" if error
-      return :added
+      # Usually finished at once. If not, believe it only once it shows.
+      return :added if operation["done"] || membership_name(email)
+      raise Error, "Google has not finished adding #{email} yet"
     end
     # Google answers 409 when they are already in; check rather than trust the code.
     return :already if membership_name(email)
