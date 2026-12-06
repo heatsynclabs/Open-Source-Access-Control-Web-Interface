@@ -63,7 +63,9 @@ class EventProposalsController < ApplicationController
     if @event_request.save(context: :public_form)
       @event_request.log!("submitted", @event_request.contact_name)
       EventRequestAlertJob.perform_later(@event_request.id)
-      redirect_to event_proposal_path(@event_request.public_token), notice: "Sent. Your request is #{@event_request.reference}. A copy and this page's link are on their way to #{ERB::Util.html_escape(@event_request.contact_email)}."
+      # The status page shows a box with its own link, once (just_sent).
+      flash[:just_sent] = true
+      redirect_to event_proposal_path(@event_request.public_token)
     else
       render :new, status: :unprocessable_entity
     end
@@ -75,6 +77,7 @@ class EventProposalsController < ApplicationController
 
   def show
     @lines = @event_request.activities.public_lines
+    @just_sent = flash[:just_sent].present?
   end
 
   def edit

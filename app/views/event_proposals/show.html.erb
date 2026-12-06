@@ -3,6 +3,19 @@
 <%= render PageHeaderComponent.new(eyebrow: "Event request #{r.reference}", title: r.title,
       lead: "Keep this page's link: anyone with it can see and change this request.") %>
 
+<% if @just_sent %>
+  <section class="card event-sent" aria-labelledby="sent-title">
+    <h2 id="sent-title"><%= lucide_icon "circle-check" %> Sent. Your request is <%= r.reference %>.</h2>
+    <p>This page is how you get back to it: to see where it is, change it, or write to the reviewers. <strong>Save its link.</strong> An email with the link is on its way to <strong><%= r.contact_email %></strong> (if it is not there in a few minutes, check your spam folder).</p>
+    <div class="event-link" data-controller="copy">
+      <%= label_tag :status_link, "Your request's link", class: "visually-hidden" %>
+      <input type="text" id="status_link" class="mono" readonly value="<%= event_proposal_url(r.public_token) %>" data-copy-target="source" data-action="focus->copy#select">
+      <button type="button" class="btn primary" data-action="copy#copy" data-copy-target="button"><%= lucide_icon "copy" %> <span>Copy link</span></button>
+    </div>
+    <p class="hint">Anyone with the link can see and change this request, so share it only with people helping you run the event.</p>
+  </section>
+<% end %>
+
 <div class="grid side event-status">
   <div class="stack">
     <section class="card event-state <%= r.status %>">
