@@ -84,10 +84,7 @@ class EventRequest < ActiveRecord::Base
   before_validation { self.host_needed = false if host_needed.nil? }
   before_validation { self.dates_flexible = false if dates_flexible.nil? }
   before_validation(on: :create) { self.submitted_at ||= Time.current }
-  # Class answers given before the kind was changed are dropped, so a meetup
-  # never goes on the calendar as certifying anyone.
-  # (Kept while no kind is chosen, so a form sent back for that keeps them.)
-  before_validation { self.certifies_on = self.prerequisites = nil if event_type.present? && !class? }
+  before_validation :drop_class_answers
 
   validates :contact_name, :contact_email, :title, :starts_on, :start_time, :duration_hours, :description, presence: true
   validates :contact_phone, presence: true, on: :public_form
@@ -131,8 +128,13 @@ class EventRequest < ActiveRecord::Base
 
   def repeating? = repeats != "once"
 
+  # "Every week", or for "something else" what the person wrote.
   def repeats_label
-    label = REPEATS.fetch(repeats, repeats)
+    label = if repeats == "other"
+              repeat_notes ? "Repeats: #{repeat_notes}" : "Repeats (how is to be agreed)"
+            else
+              REPEATS.fetch(repeats, repeats)
+            end
     label = "#{label}, until #{repeat_until.strftime('%b %-d, %Y')}" if repeating? && repeat_until
     label
   end
@@ -251,8 +253,9 @@ class EventRequest < ActiveRecord::Base
 
   # The unsaved changes, one per line, for the request's history.
   def change_summary
+    drop_class_answers # so a dropped answer is listed too
     changes.except("updated_at", "checklist").map do |field, (before, after)|
-      "#{self.class.human_attribute_name(field)}: #{show_value(before)} -> #{show_value(after)}"
+      "#{self.class.human_attribute_name(field)}: #{show_value(before, field)} -> #{show_value(after, field)}"
     end.join("\n")
   end
 
@@ -263,7 +266,9 @@ class EventRequest < ActiveRecord::Base
     self.class.free_cost?(value) ? "Free" : self.class.money(value)
   end
 
-  def show_value(value)
+  def show_value(value, field = nil)
+    return EVENT_TYPES.fetch(value, [value]).first if field == "event_type" && value
+    return REPEATS.fetch(value, value) if field == "repeats" && value
     case value
     when nil, "" then "(blank)"
     when true then "yes"
@@ -271,6 +276,13 @@ class EventRequest < ActiveRecord::Base
     when BigDecimal then value.to_s("F").sub(/\.0\z/, "")
     else value.to_s.truncate(300)
     end
+  end
+
+  # Class answers given before the kind was changed are dropped, so a meetup
+  # never goes on the calendar as certifying anyone. (Kept while no kind is
+  # chosen, so a form sent back for that keeps them.)
+  def drop_class_answers
+    self.certifies_on = self.prerequisites = nil if event_type.present? && !class?
   end
 
   def starts_in_the_future

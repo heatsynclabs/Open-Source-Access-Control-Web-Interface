@@ -8,7 +8,7 @@
   <% end %>
   <dt>Kind</dt><dd><%= r.event_type_label %></dd>
   <dt>When</dt><dd><%= r.starts_at ? r.starts_at.strftime("%A %B %-d, %Y, %-l:%M %P") : r.starts_on %>, <%= number_with_precision(r.duration_hours, precision: 2, strip_insignificant_zeros: true) %> hours<% if r.dates_flexible %> <span class="muted">(flexible)</span><% end %></dd>
-  <dt>Repeats</dt><dd><%= r.repeats_label %><% if r.repeat_notes %>. <%= r.repeat_notes %><% end %></dd>
+  <dt>Repeats</dt><dd><%= r.repeats_label %><% if r.repeat_notes && r.repeats != "other" %>. <%= r.repeat_notes %><% end %></dd>
   <dt>Cost</dt><dd><%= r.cost_text %></dd>
   <dt>Host needed</dt><dd><%= r.host_needed ? "Yes" : "No" %></dd>
   <dt>Minimum age</dt><dd><%= r.minimum_age.presence || "Not given" %></dd>

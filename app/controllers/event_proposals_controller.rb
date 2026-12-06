@@ -18,7 +18,7 @@ class EventProposalsController < ApplicationController
   # mistake don't count, so someone fixing their answers is never stopped.
   PER_HOUR = 5
 
-  before_action :load_request, except: [:new, :create]
+  before_action :load_request, except: [:new, :create, :sent]
   before_action :require_open, only: [:withdraw]
   before_action :require_changeable, only: [:edit, :update]
 
@@ -46,6 +46,8 @@ class EventProposalsController < ApplicationController
     return redirect_to(event_proposal_sent_path) if params[:website].present?
 
     @event_request = EventRequest.new(proposal_params)
+    # The column defaults to "other"; a form sent without a kind is asked for one.
+    @event_request.event_type = nil if proposal_params[:event_type].blank?
     @event_request.user = current_user if user_signed_in?
     @event_request.submitted_ip = visitor_ip
 

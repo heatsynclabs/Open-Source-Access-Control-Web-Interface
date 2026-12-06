@@ -722,4 +722,39 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     post message_event_request_path(request), params: { body: "Can you do a later start?" }
     assert_equal "in_review", request.reload.status
   end
+
+  test "from the staging run: the kind is asked for, the trap page loads, repeats read as written" do
+    propose({ event_type: "" })
+    assert_response :unprocessable_entity
+    assert_includes response.body, "needs choosing"
+    assert_equal 0, EventRequest.count
+
+    post event_proposals_path, params: { event_request: form_fields, started: started, website: "http://spam.example" }
+    assert_redirected_to event_proposal_sent_path
+    follow_redirect!
+    assert_response :success
+    assert_includes response.body, "Thanks"
+
+    other = saved_request(repeats: "other", repeat_notes: "First and third Friday")
+    assert_equal "Repeats: First and third Friday", other.repeats_label
+    refute_includes EventRequestMailer.new_request(other).subject, "say below"
+    assert_equal "Repeats (how is to be agreed)", saved_request(repeats: "other", repeat_notes: "").repeats_label
+  end
+
+  test "from the staging run: a kind change lists the dropped class answers in words" do
+    request = saved_request(certifies_on: "Laser cutter")
+    request.assign_attributes(event_type: "meetup")
+    summary = request.change_summary
+    assert_includes summary, "Class or workshop -> Meetup or group"
+    assert_includes summary, "Certifies on: Laser cutter -> (blank)"
+  end
+
+  test "from the staging run: an unusual repeat sent to Google asks the reviewer to set it" do
+    request = saved_request(repeats: "other", repeat_notes: "First and third Friday")
+    request.update!(status: "approved", decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqz",
+                    google_event_url: "https://calendar.google.com/x")
+    sign_in member(reviewer: true)
+    LabCalendar.stub(:between, []) { get event_request_path(request) }
+    assert_includes response.body, "Set it in Google Calendar: First and third Friday"
+  end
 end
