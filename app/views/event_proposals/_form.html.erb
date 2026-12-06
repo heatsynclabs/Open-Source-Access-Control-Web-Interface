@@ -1,6 +1,7 @@
 <%# The event request form: the public one (new and edit on the status link)
     and the reviewers' edit. locals: record, url, method, submit, public %>
-<%= form_with model: record, scope: :event_request, url: url, method: method, class: "form event-form" do |f| %>
+<%# event-type (Stimulus) shows the parts that fit the kind chosen, here and under the cost. %>
+<%= form_with model: record, scope: :event_request, url: url, method: method, class: "form event-form", data: { controller: "event-type" } do |f| %>
   <%= render FormErrorsComponent.new(record) %>
   <% if public && method == :post %>
     <%= hidden_field_tag :started, Rails.application.message_verifier(:event_proposal).generate(Time.current.to_f, expires_in: EventProposalsController::FORM_LASTS) %>
@@ -21,7 +22,7 @@
     </div>
   </fieldset>
 
-  <fieldset data-controller="event-type">
+  <fieldset>
     <legend>The event</legend>
     <div class="field wide" role="radiogroup" aria-labelledby="event-type-label">
       <span class="label" id="event-type-label">What kind of event is it?</span>
@@ -63,7 +64,8 @@
     <legend>Cost and people</legend>
     <div class="fields">
       <div class="field"><%= f.label :cost_nonmember, "Ticket cost, non-members" %><%= f.text_field :cost_nonmember, maxlength: 200, inputmode: "decimal", placeholder: "0 if free" %>
-        <p class="hint">Include materials, instructor fees and HeatSync's share. On a paid class the host keeps 70% of the profit and 30% goes to the lab.</p></div>
+        <p class="hint" data-event-type-target="only" data-types="class">Include materials, instructor fees and HeatSync's share. On a paid class the host keeps 70% of the profit and 30% goes to the lab.</p>
+        <p class="hint" data-event-type-target="only" data-types="meetup social talk other">If it costs anything, the reviewers will agree with you where the money goes.</p></div>
       <div class="field"><%= f.label :cost_member, "Ticket cost, members" %><%= f.text_field :cost_member, maxlength: 200, inputmode: "decimal", placeholder: "Optional" %></div>
       <div class="field"><%= f.label :minimum_age %><%= f.text_field :minimum_age, list: "event-ages", maxlength: 200, placeholder: "None" %>
         <datalist id="event-ages"><% EventRequest::AGES.each do |age| %><option value="<%= age %>"><% end %></datalist></div>

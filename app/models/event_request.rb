@@ -81,7 +81,8 @@ class EventRequest < ActiveRecord::Base
   before_validation { self.dates_flexible = false if dates_flexible.nil? }
   # Class answers given before the kind was changed are dropped, so a meetup
   # never goes on the calendar as certifying anyone.
-  before_validation { self.certifies_on = self.prerequisites = nil unless class? }
+  # (Kept while no kind is chosen, so a form sent back for that keeps them.)
+  before_validation { self.certifies_on = self.prerequisites = nil if event_type.present? && !class? }
 
   validates :contact_name, :contact_email, :title, :starts_on, :start_time, :duration_hours, :description, presence: true
   validates :contact_phone, presence: true, on: :public_form

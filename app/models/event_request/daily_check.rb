@@ -26,14 +26,25 @@ class EventRequest
       awaiting = EventRequest.awaiting_calendar.still_ahead.oldest_first.to_a
       heard = EventRequestActivity.where(kind: %w[reply edited withdrawn], created_at: HEARD_SINCE.ago..)
                                   .includes(:event_request).order(:created_at, :id).to_a
-      EventRequestMailer.daily(open, awaiting, heard).deliver_now if open.any? || awaiting.any? || heard.any?
-      escalated = escalate(open.select(&:overdue?))
+      # Each step goes ahead even if one before it failed (the mail server
+      # down, a mistyped backup address); the log line says what did not go.
+      list = step("daily list") do
+        (open.any? || awaiting.any? || heard.any?) ? (EventRequestMailer.daily(open, awaiting, heard).deliver_now && "sent") : "nothing to send"
+      end
+      escalated = step("backup") { escalate(open.select(&:overdue?)) }
       group = sync_group
       "event requests: #{open.size} open, #{awaiting.size} awaiting the calendar, #{resent} alerts resent, " \
-        "#{escalated} sent to the backup, #{group}"
+        "daily list #{list}, #{escalated} sent to the backup, #{group}"
     end
 
     private
+
+    def step(name)
+      yield
+    rescue StandardError => e
+      Rails.logger.error("event requests daily: #{name} failed: #{e.class}: #{e.message}")
+      "not sent (#{e.class})"
+    end
 
     # The receipt goes too: the job sends it only after the alert, so a
     # request events@ never heard about never had its receipt either.
