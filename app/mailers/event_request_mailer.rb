@@ -35,10 +35,12 @@ class EventRequestMailer < ActionMailer::Base
 
   # What the person who asked did on their status page: replied, changed
   # the request, or withdrew it.
-  def host_reply(request, activity)
+  # note: a line the person added to a change (it is in the history too).
+  def host_reply(request, activity, note = nil)
     @event_request = request
     @activity = activity
-    verb = { "withdrawn" => "withdrew", "edited" => "changed" }.fetch(activity.kind, "replied about")
+    @note = note
+    verb = { "withdrawn" => "withdrew", "edited" => "changed", "resubmitted" => "sent again" }.fetch(activity.kind, "replied about")
     mail(to: events_list, reply_to: request.contact_email,
          subject: "#{request.contact_name} #{verb} #{request.reference}: #{request.title}")
   end

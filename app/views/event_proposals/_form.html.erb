@@ -90,6 +90,15 @@
     </div>
   </fieldset>
 
+  <% if public && method == :patch %>
+    <fieldset>
+      <legend>Note to the reviewers</legend>
+      <div class="field wide"><%= label_tag :note, "Anything they should know about the change (optional)" %>
+        <%= text_area_tag :note, params[:note], rows: 3, maxlength: 5000 %>
+        <p class="hint">It goes to events@ with your changes and stays on your request's page.</p></div>
+    </fieldset>
+  <% end %>
+
   <div class="form-actions">
     <%= button_tag type: "submit", class: "btn primary" do %><%= lucide_icon "send" %> <%= submit %><% end %>
   </div>

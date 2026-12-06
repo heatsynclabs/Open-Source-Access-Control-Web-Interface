@@ -43,9 +43,14 @@ keeps reminding events@ until each one is answered.
    morning list until they are.
 
 The person who asked can, from the status link: see where it is, change it while it
-waits, write to the reviewers, and withdraw it. Each of those goes to events@ by email
-(a change lists what changed) and onto the request. They never see reviewers' names or
-notes; lines read "a reviewer".
+waits, write to the reviewers (at any time, with or without a change), and withdraw it.
+After a "not this time" or a withdrawal they can **change it and send it again**: it goes
+back in the queue (to the reviewer who had it, if any) with its whole history, and the
+3-day clock starts again from then. An optional note goes with any change. An approved
+request can't be changed there (it may be on the calendar); they write to the reviewers
+instead. Each of those goes to events@ by email (a change lists what changed; a request
+sent again carries the whole request) and onto the request. They never see reviewers'
+names or notes; lines read "a reviewer".
 
 **Reopen** undoes a decision. Once an event is on the calendar, the page can't take it
 off Google; remove it there by hand, then use **Reopen (taken off the calendar)**. With a

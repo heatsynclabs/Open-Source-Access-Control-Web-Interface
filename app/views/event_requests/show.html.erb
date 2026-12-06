@@ -13,7 +13,7 @@
           <% if r.overdue? %><%= render ChipComponent.new("Over 3 days", tone: :err) %><% end %></span>
       </div>
       <p>
-        Sent <%= r.created_at.strftime("%b %-d, %-l:%M %P") %><%= " (#{r.waiting_text == 'today' ? 'today' : "#{r.waiting_text} ago"})" if r.open? %>.
+        <%= r.submitted_at > r.created_at + 1.minute ? "Sent again" : "Sent" %> <%= r.submitted_at.strftime("%b %-d, %-l:%M %P") %><%= " (#{r.waiting_text == 'today' ? 'today' : "#{r.waiting_text} ago"})" if r.open? %><% if r.submitted_at > r.created_at + 1.minute %>; first sent <%= r.created_at.strftime("%b %-d") %><% end %>.
         <% if r.reviewer %>Taken by <strong><%= r.reviewer == current_user ? "you" : r.reviewer.name %></strong>.<% else %>Nobody has taken it yet.<% end %>
         <% if r.decided_by %><%= r.status == "approved" ? "Approved" : "Declined" %> by <%= r.decided_by.name %>, <%= r.decided_at.strftime("%b %-d") %>.<% end %>
         <% if r.open? && r.date_passed? %><br><span class="event-warn">Its date has passed. Ask for a new date with Edit details, or answer Not this time.</span><% end %>

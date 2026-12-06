@@ -11,6 +11,10 @@ class EventRequest < ActiveRecord::Base
   STATUSES = %w[submitted in_review approved declined withdrawn].freeze
   OPEN = %w[submitted in_review].freeze
   CLOSED = %w[approved declined withdrawn].freeze
+  # Closed, but the person who asked can change it and send it again from
+  # their status link. An approved one can't: it may be on the calendar, so
+  # changes go through the reviewers.
+  RESUBMITTABLE = %w[declined withdrawn].freeze
 
   REPEATS = {
     "once" => "Just once",
@@ -62,9 +66,9 @@ class EventRequest < ActiveRecord::Base
   has_many :activities, -> { order(:created_at, :id) }, class_name: "EventRequestActivity"
 
   scope :open_requests, -> { where(status: OPEN) }
-  scope :oldest_first, -> { order(:created_at) }
+  scope :oldest_first, -> { order(:submitted_at, :id) }
   scope :awaiting_calendar, -> { where(status: "approved", published_at: nil) }
-  scope :overdue, -> { open_requests.where(created_at: ...ESCALATE_AFTER.ago) }
+  scope :overdue, -> { open_requests.where(submitted_at: ...ESCALATE_AFTER.ago) }
   # A date still to come: the first one, or for a repeat, its end (or no end).
   scope :still_ahead, lambda {
     today = Time.zone.today
@@ -79,6 +83,7 @@ class EventRequest < ActiveRecord::Base
   # Yes/no answers sent empty are a no, never a database error.
   before_validation { self.host_needed = false if host_needed.nil? }
   before_validation { self.dates_flexible = false if dates_flexible.nil? }
+  before_validation(on: :create) { self.submitted_at ||= Time.current }
   # Class answers given before the kind was changed are dropped, so a meetup
   # never goes on the calendar as certifying anyone.
   # (Kept while no kind is chosen, so a form sent back for that keeps them.)
@@ -109,6 +114,9 @@ class EventRequest < ActiveRecord::Base
   def open? = OPEN.include?(status)
   def closed? = CLOSED.include?(status)
   def approved? = status == "approved"
+  def resubmittable? = RESUBMITTABLE.include?(status)
+  # The person who asked can change it: while it waits, or to send it again.
+  def changeable? = open? || resubmittable?
   def on_calendar? = published_at.present?
 
   def starts_at
@@ -166,7 +174,7 @@ class EventRequest < ActiveRecord::Base
 
   # How long it has waited for an answer: until it was decided, or until now.
   def waiting_for
-    (decided_at || Time.current) - created_at
+    (decided_at || Time.current) - submitted_at
   end
 
   def waiting_days = (waiting_for / 1.day).floor
@@ -176,7 +184,7 @@ class EventRequest < ActiveRecord::Base
     waiting_days.zero? ? "today" : "#{waiting_days} #{'day'.pluralize(waiting_days)}"
   end
 
-  def overdue? = open? && created_at < ESCALATE_AFTER.ago
+  def overdue? = open? && submitted_at < ESCALATE_AFTER.ago
 
   def status_label
     case status
