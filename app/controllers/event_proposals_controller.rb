@@ -112,7 +112,10 @@ class EventProposalsController < ApplicationController
     case result
     when :closed then require_changeable
     when :nothing then redirect_to event_proposal_path(token), notice: "Nothing changed."
-    when :invalid then render :edit, status: :unprocessable_entity
+    when :invalid
+      # Nothing was saved: back to the stored status, so the page still reads "send it again".
+      @event_request.restore_attributes(%w[status decided_by_id decided_at submitted_at escalated_at])
+      render :edit, status: :unprocessable_entity
     when :sent_again then redirect_to event_proposal_path(token), notice: "Sent again. It is back in the reviewers' queue."
     else redirect_to event_proposal_path(token), notice: "Saved. The reviewers see the change."
     end

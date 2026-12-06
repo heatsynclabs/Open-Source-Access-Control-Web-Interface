@@ -58,6 +58,8 @@ the rest are read straight from the environment.
 | `GOOGLE_CALENDAR_ID` | the calendar approved events are written to. Unset: reviewers add them with a filled-in Google link | |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | the Google service account's JSON key (as is, or base64 encoded): editor on that one calendar, owner of the events group | yes |
 | `EVENTS_GROUP` | the Google Group event reviewers are kept in (`events@heatsynclabs.org`; a test group on staging). Unset: managed by hand | |
+| `EVENT_MAIL_REAL_TO` | staging only: the addresses event request mail may really go to, separated by commas. An email goes out only if every address on it is listed; anything else stays in Mailpit. Never set on production | |
+| `EVENT_MAIL_SMTP_USER`, `EVENT_MAIL_SMTP_PASSWORD` | staging only: the login that sends that mail (Gmail and an app password by default; `EVENT_MAIL_SMTP_ADDRESS`, `_PORT`, `_DOMAIN` to change the server). Without both, nothing goes out | password |
 
 ## Window sign (see [The window sign](window-sign.md))
 

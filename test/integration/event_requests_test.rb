@@ -757,4 +757,57 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     LabCalendar.stub(:between, []) { get event_request_path(request) }
     assert_includes response.body, "Set it in Google Calendar: First and third Friday"
   end
+
+  test "tenth audit: the repeat warning follows the site's own send, long repeats are cut short" do
+    request = saved_request(repeats: "other", repeat_notes: "First and third Friday " + ("x" * 170))
+    assert_operator EventRequestMailer.new_request(request).subject.length, :<=, 180
+    # Sent by the site once, reopened, then added by hand: the id stays, the warning goes.
+    request.update!(status: "approved", decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqz")
+    sign_in member(reviewer: true)
+    LabCalendar.stub(:between, []) { get event_request_path(request) }
+    refute_includes response.body, "It went on as one date"
+    assert_includes response.body, "First and third Friday"
+  end
+
+  test "tenth audit: a resend with a mistake still reads as a resend" do
+    request = saved_request
+    request.update!(status: "declined", decided_at: Time.current)
+    patch event_proposal_path(request.public_token), params: { event_request: { title: "" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Send it again"
+    assert_equal "declined", request.reload.status
+  end
+
+  test "staging's real event mail: only when every address is on the list" do
+    allowed = ["events-test@heatsynclabs.org", "me@example.com"]
+    with_env("EVENT_MAIL_SMTP_USER" => "sender@heatsynclabs.org", "EVENT_MAIL_SMTP_PASSWORD" => "x") do
+      assert EventRequestMailer.real_for?(["Events-Test@heatsynclabs.org"], allowed)
+      assert EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "me@example.com"], allowed)
+      refute EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "events@heatsynclabs.org"], allowed)
+      refute EventRequestMailer.real_for?(["someone@example.com"], allowed)
+      refute EventRequestMailer.real_for?([], allowed)
+      refute EventRequestMailer.real_for?(["me@example.com"], [])
+    end
+    with_env("EVENT_MAIL_SMTP_USER" => nil, "EVENT_MAIL_SMTP_PASSWORD" => nil) do
+      refute EventRequestMailer.real_for?(["me@example.com"], allowed), "no login, stays on the box"
+    end
+
+    request = saved_request
+    EventRequestMailer.stub(:real_for?, true) do
+      assert_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+    end
+    EventRequestMailer.stub(:real_for?, false) do
+      refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+    end
+    # The site's other mail never changes.
+    refute UserMailer.respond_to?(:real_for?)
+  end
+
+  def with_env(values)
+    before = values.keys.to_h { |key| [key, ENV[key]] }
+    values.each { |key, value| ENV[key] = value }
+    yield
+  ensure
+    before.each { |key, value| ENV[key] = value }
+  end
 end
