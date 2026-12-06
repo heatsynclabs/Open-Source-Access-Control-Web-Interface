@@ -85,6 +85,15 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_equal %w[submitted], request.activities.map(&:kind)
     assert_nil request.alerted_at
 
+    # Right after sending: a box with the page's own link, a copy button, and where it was emailed.
+    follow_redirect!
+    assert_select ".event-sent input[readonly][value=?]", event_proposal_url(request.public_token)
+    assert_select ".event-sent button", text: /Copy link/
+    assert_select ".event-sent", text: /ada@example.com/
+    # Only once: coming back to the page later shows no box.
+    get event_proposal_path(request.public_token)
+    assert_select ".event-sent", count: 0
+
     perform_enqueued_jobs
     mails = ActionMailer::Base.deliveries
     assert_equal [["events@heatsynclabs.org"], ["ada@example.com"]], mails.map(&:to)
