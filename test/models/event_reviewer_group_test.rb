@@ -100,6 +100,31 @@ class EventReviewerGroupTest < ActiveSupport::TestCase
     assert_equal({ "new@example.com" => "MEMBER" }, group.members)
   end
 
+  test "a failed email move never leaves an address the site has forgotten" do
+    person = user(reviewer: true, email: "old@example.com")
+    EventReviewerGroup.sync(person, client: FakeGroup.new)
+    person.update!(email: "new@example.com")
+
+    # The old one would not come out: nothing changed, it is tried again.
+    group = FakeGroup.new({ "old@example.com" => "MEMBER" }, fail_on: :remove)
+    assert_equal :failed, EventReviewerGroup.sync(person, client: group)
+    assert_equal "old@example.com", person.reload.events_group_email
+    assert_equal({ "old@example.com" => "MEMBER" }, group.members)
+
+    # The old one came out but the new one would not go in: the site knows of neither.
+    group = FakeGroup.new({ "old@example.com" => "MEMBER" }, fail_on: :add)
+    assert_equal :failed, EventReviewerGroup.sync(person, client: group)
+    assert_nil person.reload.events_group_email
+    assert_empty group.members
+
+    # Unticked before the retry: nothing is left in the group.
+    person.update!(events_reviewer: false)
+    group = FakeGroup.new
+    assert_equal :unchanged, EventReviewerGroup.sync(person, client: group)
+    assert_empty group.calls
+    assert_nil person.reload.events_group_note
+  end
+
   test "a failure is noted and the morning run tries again" do
     person = user(reviewer: true)
     assert_equal :failed, EventReviewerGroup.sync(person, client: FakeGroup.new(fail_on: :add))

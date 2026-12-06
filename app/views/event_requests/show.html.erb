@@ -138,7 +138,7 @@
       <div class="card-head"><h2>Write to <%= r.contact_name %></h2></div>
       <%= form_with url: message_event_request_path(r), class: "form" do %>
         <div class="field wide"><%= label_tag :message_body, "Message" %><%= text_area_tag :body, nil, id: "message_body", rows: 4, maxlength: 5000, required: true %>
-          <p class="hint">Emailed to <%= r.contact_email %> and shown on their status page, signed "a reviewer". Their reply comes back to events@ and lands here.</p></div>
+          <p class="hint">Emailed to <%= r.contact_email %> and shown on their status page, signed "a reviewer". If they answer on that page it lands here and at events@; if they reply to the email, it goes to events@ only.</p></div>
         <%= button_tag type: "submit", class: "btn" do %><%= lucide_icon "send" %> Send<% end %>
       <% end %>
     </section>

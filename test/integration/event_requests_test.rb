@@ -326,6 +326,15 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     refute_equal first, request.reload.reviewer
   end
 
+  test "a daily list that won't send doesn't stop the backup email" do
+    old = travel_to(4.days.ago) { saved_request(title: "Old one").tap { |r| r.update_columns(alerted_at: Time.current) } }
+    Setting.event_requests_backup = "secretary@heatsynclabs.org"
+    line = EventRequestMailer.stub(:daily, ->(*) { raise IOError, "mail server down" }) { EventRequest::DailyCheck.run }
+    assert_includes line, "daily list not sent (IOError)"
+    assert ActionMailer::Base.deliveries.any? { |m| m.to == ["secretary@heatsynclabs.org"] }
+    assert old.reload.escalated_at
+  end
+
   test "the daily check lists what is waiting and sends anything over 3 days to the backup once" do
     old = travel_to(4.days.ago) { saved_request(title: "Old one").tap { |r| r.update_columns(alerted_at: Time.current) } }
     fresh = saved_request(title: "New one")

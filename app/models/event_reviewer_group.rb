@@ -58,25 +58,32 @@ class EventReviewerGroup
   def sync
     want = @user.events_reviewer? && @user.email.present? ? @user.email.strip.downcase : nil
     have = @user.events_group_email
-    # Nothing to do; a note on someone already out (a manager left in) stays.
-    return :unchanged if want == have && (want.nil? || @user.events_group_note.nil?)
+    if want == have
+      # Nothing to do in Google. A note from an earlier failure is cleared;
+      # the note on a manager left in stays.
+      record(want, nil) unless @user.events_group_note.nil? || (want.nil? && @user.events_group_note == kept_note)
+      return :unchanged
+    end
 
     if want && want != have
+      # The old address goes out first, then the new one comes in. Whatever
+      # fails, events_group_email names every address the site has in the
+      # group, so nothing is left there that the site has forgotten.
+      if have
+        take_out(have)
+        record(nil, nil)
+      end
       @client.add(want)
       record(want, nil)
-      take_out(have) if have
       :added
-    elsif want
-      record(want, nil)
-      :unchanged
     else
       result = take_out(have)
-      record(nil, result == :kept ? "Left in #{GoogleGroupClient.group} because they manage the group." : nil)
+      record(nil, result == :kept ? kept_note : nil)
       result
     end
   rescue GoogleGroupClient::Error => e
     Rails.logger.error("events group: user #{@user.id}: #{e.message}")
-    record(have, "Could not update #{GoogleGroupClient.group}: #{e.message}. Tried again each morning.")
+    record(@user.events_group_email, "Could not update #{GoogleGroupClient.group}: #{e.message}. Tried again each morning.")
     :failed
   end
 
@@ -87,6 +94,8 @@ class EventReviewerGroup
     @client.remove(email)
     :removed
   end
+
+  def kept_note = "Left in #{GoogleGroupClient.group} because they manage the group."
 
   def record(email, note)
     @user.update_columns(events_group_email: email, events_group_note: note&.truncate(250))
