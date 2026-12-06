@@ -15,7 +15,7 @@ Approved but not on the calendar yet:
 <% end %><% if @heard.any? %>
 In the last day, from the people who asked (each was emailed to events@ when it came in, too):
 <% @heard.each do |line| r = line.event_request %>
-  <%= r.reference %>  <%= r.title %>: <%= { "withdrawn" => "withdrawn", "edited" => "changed it" }.fetch(line.kind, "replied") %>, <%= line.created_at.strftime("%b %-d, %-l:%M %P") %>
+  <%= r.reference %>  <%= r.title %>: <%= { "withdrawn" => "withdrawn", "edited" => "changed it", "resubmitted" => "sent it again" }.fetch(line.kind, "replied") %>, <%= line.created_at.strftime("%b %-d, %-l:%M %P") %>
 <% if line.body.present? %>      "<%= line.body.squish.truncate(160) %>"
 <% end %>      <%= event_request_url(r) %>
 <% end %>

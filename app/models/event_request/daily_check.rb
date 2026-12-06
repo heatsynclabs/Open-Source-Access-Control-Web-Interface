@@ -24,7 +24,7 @@ class EventRequest
       resent = resend_alerts
       open = EventRequest.open_requests.includes(:reviewer).oldest_first.to_a
       awaiting = EventRequest.awaiting_calendar.still_ahead.oldest_first.to_a
-      heard = EventRequestActivity.where(kind: %w[reply edited withdrawn], created_at: HEARD_SINCE.ago..)
+      heard = EventRequestActivity.where(kind: %w[reply edited resubmitted withdrawn], created_at: HEARD_SINCE.ago..)
                                   .includes(:event_request).order(:created_at, :id).to_a
       # Each step goes ahead even if one before it failed (the mail server
       # down, a mistyped backup address); the log line says what did not go.

@@ -6,7 +6,7 @@ class EventRequestActivity < ActiveRecord::Base
 
   # Kinds the person who asked sees on their status page. Notes are for
   # reviewers only, and so is the checklist.
-  PUBLIC_KINDS = %w[submitted edited changed taken message reply approved declined published withdrawn reopened].freeze
+  PUBLIC_KINDS = %w[submitted edited resubmitted changed taken message reply approved declined published withdrawn reopened].freeze
 
   KINDS = (PUBLIC_KINDS + %w[note released checklist alert_failed escalated]).freeze
 
@@ -24,6 +24,7 @@ class EventRequestActivity < ActiveRecord::Base
     case kind
     when "submitted" then "#{actor_name} sent the request"
     when "edited" then "#{actor_name} changed the request"
+    when "resubmitted" then "#{actor_name} sent it again"
     when "taken" then "#{who} is looking at it"
     when "released" then "#{who} put it back in the queue"
     when "message" then "#{who} wrote"

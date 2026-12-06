@@ -19,7 +19,8 @@ class EventProposalsController < ApplicationController
   PER_HOUR = 5
 
   before_action :load_request, except: [:new, :create]
-  before_action :require_open, only: [:edit, :update, :withdraw]
+  before_action :require_open, only: [:withdraw]
+  before_action :require_changeable, only: [:edit, :update]
 
   # Behind Cloudflare, remote_ip is Cloudflare's address, shared by many
   # people; Cloudflare passes the visitor's own, which is believed only on
@@ -77,17 +78,41 @@ class EventProposalsController < ApplicationController
   def edit
   end
 
+  # Changes while it waits, or, after a "not this time" or a withdrawal,
+  # the changed request sent again: it goes back in the queue (to the
+  # reviewer who had it, if any) with its history, and a fresh 3 days.
+  # A note, if given, goes with it.
   def update
-    @event_request.assign_attributes(proposal_params)
-    changes = @event_request.change_summary
-    if changes.blank?
-      redirect_to event_proposal_path(@event_request.public_token), notice: "Nothing changed."
-    elsif @event_request.save(context: :public_form)
-      activity = @event_request.log!("edited", @event_request.contact_name, changes)
-      EventRequestMailer.host_reply(@event_request, activity).deliver_later
-      redirect_to event_proposal_path(@event_request.public_token), notice: "Saved. The reviewers see the change."
-    else
-      render :edit, status: :unprocessable_entity
+    note = params[:note].to_s.strip[0, 5000]
+    token = @event_request.public_token
+    result = nil
+    # Locked and read again, so a reviewer's decision a moment ago is seen.
+    @event_request.with_lock do
+      again = @event_request.resubmittable?
+      next result = :closed unless again || @event_request.open?
+      @event_request.assign_attributes(proposal_params)
+      changes = @event_request.change_summary
+      next result = :nothing if changes.blank? && note.blank? && !again
+      if again
+        @event_request.assign_attributes(status: @event_request.reviewer ? "in_review" : "submitted", decided_by: nil,
+                                         decided_at: nil, submitted_at: Time.current, escalated_at: nil)
+      end
+      next result = :invalid unless @event_request.save(context: :public_form)
+      name = @event_request.contact_name
+      main = if again then @event_request.log!("resubmitted", name, changes.presence || "Nothing changed.")
+             elsif changes.present? then @event_request.log!("edited", name, changes)
+             end
+      reply = @event_request.log!("reply", name, note) if note.present?
+      EventRequestMailer.host_reply(@event_request, main || reply, (note if main)).deliver_later
+      result = again ? :sent_again : :saved
+    end
+
+    case result
+    when :closed then require_changeable
+    when :nothing then redirect_to event_proposal_path(token), notice: "Nothing changed."
+    when :invalid then render :edit, status: :unprocessable_entity
+    when :sent_again then redirect_to event_proposal_path(token), notice: "Sent again. It is back in the reviewers' queue."
+    else redirect_to event_proposal_path(token), notice: "Saved. The reviewers see the change."
     end
   end
 
@@ -117,6 +142,12 @@ class EventProposalsController < ApplicationController
     @event_request = EventRequest.find_by(public_token: params[:token].to_s)
     return if @event_request && params[:token].to_s.length >= 24
     render file: Rails.public_path.join("404.html"), status: :not_found, layout: false
+  end
+
+  def require_changeable
+    return if @event_request.changeable?
+    redirect_to event_proposal_path(@event_request.public_token),
+                alert: "This request is #{@event_request.status_label.downcase}, so it can't be changed here. Write to the reviewers below instead."
   end
 
   def require_open

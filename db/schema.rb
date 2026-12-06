@@ -135,6 +135,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_04_130000) do
     t.string "certifies_on"
     t.string "prerequisites"
     t.string "status", default: "submitted", null: false
+    t.datetime "submitted_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.bigint "reviewer_id"
     t.datetime "taken_at"
     t.bigint "decided_by_id"

@@ -38,8 +38,10 @@ class CreateEventRequests < ActiveRecord::Migration[7.2]
       t.string :certifies_on
       t.string :prerequisites
 
-      # The review
+      # The review. submitted_at is when it was sent, or sent again after a
+      # "not this time" or a withdrawal; the 3-day clock runs from it.
       t.string :status, null: false, default: "submitted"
+      t.datetime :submitted_at, null: false, default: -> { "CURRENT_TIMESTAMP" }
       t.references :reviewer # who took it
       t.datetime :taken_at
       t.references :decided_by

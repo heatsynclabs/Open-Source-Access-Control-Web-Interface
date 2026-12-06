@@ -1,10 +1,25 @@
 <% case @activity.kind when "withdrawn" %><%= @event_request.contact_name %> withdrew <%= @event_request.reference %>, "<%= @event_request.title %>". It is off the queue.
 <% if @activity.body.present? %>
 <%= @activity.body %>
-<% end %><% when "edited" %><%= @event_request.contact_name %> changed <%= @event_request.reference %>, "<%= @event_request.title %>":
+<% end %><% when "resubmitted" %><%= @event_request.contact_name %> changed <%= @event_request.reference %> and sent it again. It is back in the queue<%= ", with #{@event_request.reviewer.name}" if @event_request.reviewer %>.
+<% if @note.present? %>
+Their note:
+<%= @note %>
+<% end %>
+
+What changed:
+<%= @activity.body %>
+
+The request as it stands now:
+
+<%= render "details" %>
+<% when "edited" %><%= @event_request.contact_name %> changed <%= @event_request.reference %>, "<%= @event_request.title %>":
 
 <%= @activity.body %>
-<% else %><%= @event_request.contact_name %> wrote about <%= @event_request.reference %>, "<%= @event_request.title %>":
+<% if @note.present? %>
+Their note:
+<%= @note %>
+<% end %><% else %><%= @event_request.contact_name %> wrote about <%= @event_request.reference %>, "<%= @event_request.title %>":
 
 <%= @activity.body %>
 <% end %>

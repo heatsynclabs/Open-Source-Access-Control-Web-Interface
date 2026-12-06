@@ -181,9 +181,51 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     withdrawn = ActionMailer::Base.deliveries.last
     assert_equal "Ada Host withdrew #{request.reference}: Intro to Soldering", withdrawn.subject
     assert_includes withdrawn.body.to_s, "Moved away"
-    patch event_proposal_path(request.public_token), params: { event_request: { title: "Changed" } }
+  end
+
+  test "after a no, the person who asked can change it and send it again with a note" do
+    request = travel_to(10.days.ago) { saved_request(starts_on: (Date.current + 14).to_s) }
+    reviewer = member(reviewer: true)
+    request.update!(reviewer: reviewer, status: "declined", decided_by: reviewer, decided_at: 9.days.ago, escalated_at: 8.days.ago)
+
+    get event_proposal_path(request.public_token)
+    assert_includes response.body, "Change it and send it again"
+    get edit_event_proposal_path(request.public_token)
+    assert_response :success
+    assert_includes response.body, "Note to the reviewers"
+
+    patch event_proposal_path(request.public_token),
+          params: { event_request: { title: "Intro to Soldering, shorter" }, note: "Made it an hour and dropped the fee." }
     assert_redirected_to event_proposal_path(request.public_token)
-    assert_equal "Intro to Soldering", request.reload.title
+    request.reload
+    assert_equal "in_review", request.status
+    assert_equal reviewer, request.reviewer
+    assert_nil request.decided_at
+    assert_nil request.escalated_at
+    refute request.overdue?
+    assert_equal "today", request.waiting_text
+    assert_equal %w[resubmitted reply], request.activities.last(2).map(&:kind)
+    perform_enqueued_jobs
+    mail = ActionMailer::Base.deliveries.last
+    assert_equal "Ada Host sent again #{request.reference}: Intro to Soldering, shorter", mail.subject
+    assert_includes mail.body.to_s, "Made it an hour and dropped the fee."
+    assert_includes mail.body.to_s, "Event title: Intro to Soldering -> Intro to Soldering, shorter"
+    assert_includes mail.body.to_s, "Make a blinky badge"
+
+    # Approved: changes go through the reviewers, not the form.
+    request.update!(status: "approved", decided_by: reviewer, decided_at: Time.current)
+    patch event_proposal_path(request.public_token), params: { event_request: { title: "Sneaky" } }
+    assert_equal "Intro to Soldering, shorter", request.reload.title
+    get event_proposal_path(request.public_token)
+    refute_includes response.body, "send it again"
+  end
+
+  test "a withdrawn request can be sent again as it was" do
+    request = saved_request
+    post withdraw_event_proposal_path(request.public_token)
+    patch event_proposal_path(request.public_token), params: { event_request: { title: request.title } }
+    assert_equal "submitted", request.reload.status
+    assert_equal "Nothing changed.", request.activities.where(kind: "resubmitted").last.body
   end
 
   test "only event reviewers and admins see the queue" do
