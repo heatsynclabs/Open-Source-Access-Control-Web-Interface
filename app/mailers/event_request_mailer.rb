@@ -8,17 +8,32 @@
 class EventRequestMailer < ActionMailer::Base
   default from: "HeatSync Labs events <no-reply@heatsynclabs.org>"
 
-  # Real mail from a test copy (staging), for these emails only. Staging's
-  # usual mail stays on the box (Mailpit). With EVENT_MAIL_REAL_TO set, an
-  # email whose every address (to, cc, bcc) is on that list goes out for real
-  # through its own login (EVENT_MAIL_SMTP_*, passed in docker-compose.staging.yml). Any other address, such as the
-  # real events@ or a real host copied in with production's data, keeps it
-  # on the box. Production sets neither, and its mail is unchanged.
-  REAL_TO = ENV.fetch("EVENT_MAIL_REAL_TO", "").split(/[\s,]+/).map(&:downcase).reject(&:empty?).freeze
+  # Real mail from staging, for these emails only; staging's other mail stays
+  # on the box (Mailpit). It is on when a login is set (EVENT_MAIL_SMTP_USER
+  # and _PASSWORD, passed only by docker-compose.staging.yml; production's
+  # file has neither, so its mail is unchanged). Staging's database is a copy
+  # of production's, so it only goes out when every address is one of:
+  # - the events list, unless that is the real events@ (staging's points at
+  #   the test group);
+  # - the person who asked, for a request made on staging itself, never for
+  #   one copied from production (copied_up_to, see config/initializers).
+  # Anything else, such as the events backup, stays in Mailpit.
+  REAL_EVENTS_LIST = "events@heatsynclabs.org".freeze
 
   after_action :send_for_real_if_allowed
 
-  def self.real_to = REAL_TO
+  def self.real_login? = ENV["EVENT_MAIL_SMTP_USER"].present? && ENV["EVENT_MAIL_SMTP_PASSWORD"].present?
+
+  # The newest request id when the site started: those were all copied from
+  # production. If it could not be read, every request counts as copied.
+  def self.note_copied_requests
+    @copied_up_to = EventRequest.maximum(:id) || 0
+  rescue StandardError => e
+    Rails.logger.error("event mail: could not read the copied requests (#{e.class}); people who asked get no real mail")
+    @copied_up_to = Float::INFINITY
+  end
+
+  def self.copied?(request) = request.id <= (@copied_up_to || Float::INFINITY)
 
   def self.real_smtp
     {
@@ -32,11 +47,14 @@ class EventRequestMailer < ActionMailer::Base
     }
   end
 
-  # Every address is on the list, and a login is set.
-  def self.real_for?(addresses, allowed = real_to)
+  # addresses: everyone the email goes to. list: the events list. request:
+  # the request it is about, if one.
+  def self.real_for?(addresses, list:, request: nil)
+    allowed = []
+    allowed << list.downcase unless list.casecmp?(REAL_EVENTS_LIST)
+    allowed << request.contact_email.downcase if request && !copied?(request)
     addresses = Array(addresses).map { |address| address.to_s.downcase }
-    allowed.any? && ENV["EVENT_MAIL_SMTP_USER"].present? && ENV["EVENT_MAIL_SMTP_PASSWORD"].present? &&
-      addresses.any? && addresses.all? { |address| allowed.include?(address) }
+    real_login? && addresses.any? && addresses.all? { |address| allowed.include?(address) }
   end
 
   def new_request(request)
@@ -107,14 +125,14 @@ class EventRequestMailer < ActionMailer::Base
   private
 
   # The log says which way each one went, so a tester can see why an email
-  # is in Mailpit (without writing an address that is not on the list).
+  # is in Mailpit (without writing down an address that stayed there).
   def send_for_real_if_allowed
-    return if self.class.real_to.empty?
-    if self.class.real_for?(message.destinations)
+    return unless self.class.real_login?
+    if self.class.real_for?(message.destinations, list: events_list.to_s.strip, request: @event_request)
       message.delivery_method(Mail::SMTP, self.class.real_smtp)
       Rails.logger.info("event mail #{action_name}: sent for real to #{message.destinations.join(', ')}")
     else
-      Rails.logger.info("event mail #{action_name}: kept in the staging mailbox (an address is not on EVENT_MAIL_REAL_TO, or no login is set)")
+      Rails.logger.info("event mail #{action_name}: kept in the staging mailbox (the real events@, the backup, or someone from production's data)")
     end
   end
 
