@@ -43,6 +43,10 @@
         <% if r.on_calendar? %>
           <p>Added <%= r.published_at.strftime("%b %-d") %> by <%= r.published_by&.name || "the site" %>.
             <% if r.google_event_url %><%= link_to "Open it in Google Calendar", r.google_event_url, target: "_blank", rel: "noopener" %>.<% end %></p>
+          <%# google_event_url: set only when the site sent it (a Reopen clears it, the id stays) %>
+          <% if r.repeats == "other" && r.google_event_url %>
+            <p class="event-warn">It went on as one date: the site can't set an unusual repeat. Set it in Google Calendar: <%= r.repeat_notes || "agree it with the person who asked" %>.</p>
+          <% end %>
         <% else %>
           <p>Approved, but not on the calendar yet. It stays on the morning list until it is.</p>
           <% if @google %>
@@ -54,7 +58,7 @@
           <ol class="event-steps">
             <li><%= link_to @entry.add_link, class: "btn#{' primary' unless @google}", target: "_blank", rel: "noopener" do %><%= lucide_icon "calendar-plus" %> Add to Google Calendar<% end %>
               <span class="hint">Opens Google with everything filled in. Choose the HeatSync Labs calendar there, then Save.
-                <% if r.repeating? %>Check the repeat there too: it should be <%= r.repeats_phrase %><%= " (#{r.repeat_notes})" if r.repeats == "other" && r.repeat_notes %>. Google does not always fill it in from the link.<% end %>
+                <% if r.repeats == "other" %>Set the repeat there: <%= r.repeat_notes || "agree it with the person who asked" %>.<% elsif r.repeating? %>Check the repeat there too: it should be <%= r.repeats_phrase %>. Google does not always fill it in from the link.<% end %>
                 <% if @entry.description.length > EventRequest::CalendarEntry::LINK_TEXT %>The text is cut short in the link; paste the rest from the preview below.<% end %></span></li>
             <li><%= button_to "Mark as on the calendar", publish_event_request_path(r), params: { by_hand: 1 }, class: "btn" %>
               <span class="hint">Tells the person who asked.</span></li>

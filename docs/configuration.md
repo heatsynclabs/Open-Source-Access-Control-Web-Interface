@@ -53,11 +53,13 @@ the rest are read straight from the environment.
 
 | Setting | Meaning | Secret |
 |---|---|---|
-| `EVENTS_EMAIL` | default for the **Event requests to** site setting (`events@heatsynclabs.org`) | |
+| `EVENTS_EMAIL` | default for the **Event requests to** site setting (`events@heatsynclabs.org`; on staging, `events-test@heatsynclabs.org`) | |
 | `EVENTS_BACKUP_EMAIL` | default for the **Event requests backup** site setting (empty) | |
 | `GOOGLE_CALENDAR_ID` | the calendar approved events are written to. Unset: reviewers add them with a filled-in Google link | |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | the Google service account's JSON key (as is, or base64 encoded): editor on that one calendar, owner of the events group | yes |
 | `EVENTS_GROUP` | the Google Group event reviewers are kept in (`events@heatsynclabs.org`; a test group on staging). Unset: managed by hand | |
+| `EVENT_MAIL_REAL_TO` | staging only (production's compose file does not pass it): the addresses event request mail may really go to, separated by commas. An email goes out only if every address on it is listed; anything else stays in Mailpit. Never set on production | |
+| `EVENT_MAIL_SMTP_USER`, `EVENT_MAIL_SMTP_PASSWORD` | staging only: the login that sends that mail (a Google account and an app password; `EVENT_MAIL_SMTP_ADDRESS` and `EVENT_MAIL_SMTP_PORT` change the server from `smtp.gmail.com`, 587). Without both, nothing goes out. Passed in `docker-compose.staging.yml` only | password |
 
 ## Window sign (see [The window sign](window-sign.md))
 

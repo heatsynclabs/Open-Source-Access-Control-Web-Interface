@@ -12,7 +12,8 @@ export default class extends Controller {
   }
 
   show() {
-    const chosen = this.element.querySelector("input[type=radio]:checked")
+    // Only the kind's own buttons: the form has other radio buttons (Host needed).
+    const chosen = this.element.querySelector("input[type=radio][name$='[event_type]']:checked")
     const kind = chosen ? chosen.value : "other"
     this.onlyTargets.forEach((element) => {
       element.hidden = !element.dataset.types.split(" ").includes(kind)

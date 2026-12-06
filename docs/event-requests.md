@@ -196,9 +196,19 @@ optional: without the calendar settings reviewers add events by hand, without
 
 ### Testing on staging
 
-Staging mail never leaves the box (Mailpit, `http://172.22.110.200:8025`, lab network
-only), so alerts to events@ are read there; group forwarding is tested by mailing the
-test group directly.
+Staging mail stays on the box (Mailpit, `http://172.22.110.200:8025`, lab network
+only), with one exception for this feature: event request mail goes out for real when
+every address on it is in `EVENT_MAIL_REAL_TO` and `EVENT_MAIL_SMTP_USER` and
+`EVENT_MAIL_SMTP_PASSWORD` are set ([Configuration](configuration.md)). List only the
+test group and your own addresses. Staging's alerts go to the test group
+(`EVENTS_EMAIL` defaults to it there). Anything addressed elsewhere (a real host in
+production's data, a member's password reset) still lands in Mailpit, and the site's
+log says which way each event email went. Requests you make for testing should use a
+listed address as the contact email.
+
+Once production's Settings page has been saved, staging's copy of it says events@, and
+the alerts go to Mailpit again. Set **Event requests to** on staging's Settings page to
+the test group after each deploy.
 
 - Tick only your own profile. Staging has production's members; ticking anyone else puts
   their real email in the test group.
@@ -237,8 +247,8 @@ Then set the Coolify scheduled task (`bundle exec rails event_requests:daily`, e
 morning), the two settings on the Settings page, and the Google settings above, with the
 real lab calendar and events@.
 
-Before relying on email, check these on production with a first test request, since
-staging can't send real mail:
+Before relying on email, check these on production with a first test request (staging
+can try them with the test group, see Testing on staging, but through its own login):
 
 - **events@ is a Google Group**, not a user's alias (Admin console, Directory, Groups).
   Only a group can be kept in step with the reviewer role.

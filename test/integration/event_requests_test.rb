@@ -722,4 +722,108 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     post message_event_request_path(request), params: { body: "Can you do a later start?" }
     assert_equal "in_review", request.reload.status
   end
+
+  test "from the staging run: the kind is asked for, the trap page loads, repeats read as written" do
+    propose({ event_type: "" })
+    assert_response :unprocessable_entity
+    assert_includes response.body, "needs choosing"
+    assert_equal 0, EventRequest.count
+
+    post event_proposals_path, params: { event_request: form_fields, started: started, website: "http://spam.example" }
+    assert_redirected_to event_proposal_sent_path
+    follow_redirect!
+    assert_response :success
+    assert_includes response.body, "Thanks"
+
+    other = saved_request(repeats: "other", repeat_notes: "First and third Friday")
+    assert_equal "Repeats: First and third Friday", other.repeats_label
+    refute_includes EventRequestMailer.new_request(other).subject, "say below"
+    assert_equal "Repeats (how is to be agreed)", saved_request(repeats: "other", repeat_notes: "").repeats_label
+  end
+
+  test "from the staging run: a kind change lists the dropped class answers in words" do
+    request = saved_request(certifies_on: "Laser cutter")
+    request.assign_attributes(event_type: "meetup")
+    summary = request.change_summary
+    assert_includes summary, "Class or workshop -> Meetup or group"
+    assert_includes summary, "Certifies on: Laser cutter -> (blank)"
+  end
+
+  test "from the staging run: an unusual repeat sent to Google asks the reviewer to set it" do
+    request = saved_request(repeats: "other", repeat_notes: "First and third Friday")
+    request.update!(status: "approved", decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqz",
+                    google_event_url: "https://calendar.google.com/x")
+    sign_in member(reviewer: true)
+    LabCalendar.stub(:between, []) { get event_request_path(request) }
+    assert_includes response.body, "Set it in Google Calendar: First and third Friday"
+  end
+
+  test "tenth audit: the repeat warning follows the site's own send, long repeats are cut short" do
+    request = saved_request(repeats: "other", repeat_notes: "First and third Friday " + ("x" * 170))
+    assert_operator EventRequestMailer.new_request(request).subject.length, :<=, 180
+    # Sent by the site once, reopened, then added by hand: the id stays, the warning goes.
+    request.update!(status: "approved", decided_at: Time.current, published_at: Time.current, google_event_id: "hslreqz")
+    sign_in member(reviewer: true)
+    LabCalendar.stub(:between, []) { get event_request_path(request) }
+    refute_includes response.body, "It went on as one date"
+    assert_includes response.body, "First and third Friday"
+  end
+
+  test "tenth audit: a resend with a mistake still reads as a resend" do
+    request = saved_request
+    request.update!(status: "declined", decided_at: Time.current)
+    patch event_proposal_path(request.public_token), params: { event_request: { title: "" } }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "Send it again"
+    assert_equal "declined", request.reload.status
+  end
+
+  test "staging's real event mail: only when every address is on the list" do
+    allowed = ["events-test@heatsynclabs.org", "me@example.com"]
+    with_env("EVENT_MAIL_SMTP_USER" => "sender@heatsynclabs.org", "EVENT_MAIL_SMTP_PASSWORD" => "x") do
+      assert EventRequestMailer.real_for?(["Events-Test@heatsynclabs.org"], allowed)
+      assert EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "me@example.com"], allowed)
+      refute EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "events@heatsynclabs.org"], allowed)
+      refute EventRequestMailer.real_for?(["someone@example.com"], allowed)
+      refute EventRequestMailer.real_for?([], allowed)
+      refute EventRequestMailer.real_for?(["me@example.com"], [])
+    end
+    with_env("EVENT_MAIL_SMTP_USER" => nil, "EVENT_MAIL_SMTP_PASSWORD" => nil) do
+      refute EventRequestMailer.real_for?(["me@example.com"], allowed), "no login, stays on the box"
+    end
+
+    request = saved_request
+    EventRequestMailer.stub(:real_to, ["ada@example.com"]) do
+      EventRequestMailer.stub(:real_for?, true) do
+        assert_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+      end
+      EventRequestMailer.stub(:real_for?, false) do
+        refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+      end
+    end
+    # No list (production): never, whatever else is set.
+    EventRequestMailer.stub(:real_for?, true) do
+      refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+    end
+    # The site's other mail never changes.
+    refute UserMailer.respond_to?(:real_for?)
+  end
+
+  def with_env(values)
+    before = values.keys.to_h { |key| [key, ENV[key]] }
+    values.each { |key, value| ENV[key] = value }
+    yield
+  ensure
+    before.each { |key, value| ENV[key] = value }
+  end
+
+  test "eleventh audit: a decline tells the host they can send it again; history words for an unusual repeat" do
+    request = saved_request
+    request.update!(status: "declined", decided_at: Time.current)
+    activity = request.log!("declined", member(reviewer: true), "Needs a later start.")
+    assert_includes EventRequestMailer.to_host(request, activity).body.to_s, "change it and send it again"
+    request.assign_attributes(repeats: "other", repeat_notes: "First Friday")
+    assert_includes request.change_summary, "Just once -> Something else"
+    refute_includes request.change_summary, "say below"
+  end
 end

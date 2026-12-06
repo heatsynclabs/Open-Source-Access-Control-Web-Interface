@@ -9,7 +9,7 @@ Up to: <%= @event_request.max_participants ? "#{@event_request.max_participants}
 <% if @event_request.registration_url %>Sign up: <%= @event_request.registration_url %>
 <% end %><% if @event_request.certifies_on %>Certifies on: <%= @event_request.certifies_on %>
 <% end %><% if @event_request.prerequisites %>Prerequisite: <%= @event_request.prerequisites %>
-<% end %><% if @event_request.repeat_notes %>About the repeat: <%= @event_request.repeat_notes %>
+<% end %><% if @event_request.repeat_notes && @event_request.repeats != "other" %>About the repeat: <%= @event_request.repeat_notes %>
 <% end %>
 
 <%= @event_request.description %>
