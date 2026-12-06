@@ -793,10 +793,16 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     end
 
     request = saved_request
-    EventRequestMailer.stub(:real_for?, true) do
-      assert_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+    EventRequestMailer.stub(:real_to, ["ada@example.com"]) do
+      EventRequestMailer.stub(:real_for?, true) do
+        assert_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+      end
+      EventRequestMailer.stub(:real_for?, false) do
+        refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+      end
     end
-    EventRequestMailer.stub(:real_for?, false) do
+    # No list (production): never, whatever else is set.
+    EventRequestMailer.stub(:real_for?, true) do
       refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
     end
     # The site's other mail never changes.
@@ -809,5 +815,15 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     yield
   ensure
     before.each { |key, value| ENV[key] = value }
+  end
+
+  test "eleventh audit: a decline tells the host they can send it again; history words for an unusual repeat" do
+    request = saved_request
+    request.update!(status: "declined", decided_at: Time.current)
+    activity = request.log!("declined", member(reviewer: true), "Needs a later start.")
+    assert_includes EventRequestMailer.to_host(request, activity).body.to_s, "change it and send it again"
+    request.assign_attributes(repeats: "other", repeat_notes: "First Friday")
+    assert_includes request.change_summary, "Just once -> Something else"
+    refute_includes request.change_summary, "say below"
   end
 end

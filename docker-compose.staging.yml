@@ -91,12 +91,22 @@ services:
       DOOR_DOORS: ${DOOR_DOORS:-1,2}
       DOOR_ACCESS_URL: ${DOOR_ACCESS_URL:-http://127.0.0.1:9}
       DOOR_ACCESS_PASSWORD: ${DOOR_ACCESS_PASSWORD}
-      # Event requests (docs/event-requests.md). Mail goes to Mailpit like
-      # everything else here. The Google settings are empty until a key for a
-      # TEST calendar is set in Coolify; never the public lab calendar.
-      # EVENTS_GROUP likewise names a TEST group, never events@: staging loads
-      # production's users, so its ticks would change the real list.
-      EVENTS_EMAIL: ${EVENTS_EMAIL:-events@heatsynclabs.org}
+      # Event requests (docs/event-requests.md). The Google settings are empty
+      # until a key for a TEST calendar is set in Coolify; never the public lab
+      # calendar. EVENTS_GROUP likewise names a TEST group, never events@:
+      # staging loads production's users, so its ticks would change the real
+      # list. Alerts go to the test group, not events@.
+      # Event request mail stays in Mailpit like everything else here, except
+      # an email whose every address is in EVENT_MAIL_REAL_TO: that goes out
+      # for real through the EVENT_MAIL_SMTP_* login. List only the test group
+      # and testers' own addresses. Production's compose file has none of
+      # these, so they can't be switched on there.
+      EVENTS_EMAIL: ${EVENTS_EMAIL:-events-test@heatsynclabs.org}
+      EVENT_MAIL_REAL_TO: ${EVENT_MAIL_REAL_TO:-}
+      EVENT_MAIL_SMTP_USER: ${EVENT_MAIL_SMTP_USER:-}
+      EVENT_MAIL_SMTP_PASSWORD: ${EVENT_MAIL_SMTP_PASSWORD:-}
+      EVENT_MAIL_SMTP_ADDRESS: ${EVENT_MAIL_SMTP_ADDRESS:-smtp.gmail.com}
+      EVENT_MAIL_SMTP_PORT: ${EVENT_MAIL_SMTP_PORT:-587}
       EVENTS_BACKUP_EMAIL: ${EVENTS_BACKUP_EMAIL:-}
       GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
       GOOGLE_SERVICE_ACCOUNT_JSON: ${GOOGLE_SERVICE_ACCOUNT_JSON:-}

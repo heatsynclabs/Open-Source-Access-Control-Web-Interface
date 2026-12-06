@@ -2,7 +2,7 @@ Hi <%= @event_request.contact_name %>,
 
 <% case @activity.kind when "approved" %>Good news: "<%= @event_request.title %>" (<%= @event_request.reference %>) is approved.<% if @event_request.on_calendar? %> It is on the lab calendar now.<% else %> It goes on the lab calendar shortly.<% end %>
 <% when "published" %>"<%= @event_request.title %>" (<%= @event_request.reference %>) is on the lab calendar now: https://www.heatsynclabs.org/calendar/
-<% when "declined" %>Thanks for proposing "<%= @event_request.title %>" (<%= @event_request.reference %>). The reviewers can't put it on the calendar as it stands.
+<% when "declined" %>Thanks for proposing "<%= @event_request.title %>" (<%= @event_request.reference %>). The reviewers can't put it on the calendar as it stands. If a change would make it work, you can change it and send it again from the link below.
 <% else %>A reviewer wrote about "<%= @event_request.title %>" (<%= @event_request.reference %>):
 <% end %><% if @activity.body.present? %>
 <%= @activity.body %>

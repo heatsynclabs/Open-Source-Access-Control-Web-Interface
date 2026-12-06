@@ -268,7 +268,7 @@ class EventRequest < ActiveRecord::Base
 
   def show_value(value, field = nil)
     return EVENT_TYPES.fetch(value, [value]).first if field == "event_type" && value
-    return REPEATS.fetch(value, value) if field == "repeats" && value
+    return (value == "other" ? "Something else" : REPEATS.fetch(value, value)) if field == "repeats" && value
     case value
     when nil, "" then "(blank)"
     when true then "yes"

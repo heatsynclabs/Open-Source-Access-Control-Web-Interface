@@ -11,18 +11,20 @@ class EventRequestMailer < ActionMailer::Base
   # Real mail from a test copy (staging), for these emails only. Staging's
   # usual mail stays on the box (Mailpit). With EVENT_MAIL_REAL_TO set, an
   # email whose every address (to, cc, bcc) is on that list goes out for real
-  # through its own login (EVENT_MAIL_SMTP_*). Any other address, such as the
+  # through its own login (EVENT_MAIL_SMTP_*, passed in docker-compose.staging.yml). Any other address, such as the
   # real events@ or a real host copied in with production's data, keeps it
   # on the box. Production sets neither, and its mail is unchanged.
   REAL_TO = ENV.fetch("EVENT_MAIL_REAL_TO", "").split(/[\s,]+/).map(&:downcase).reject(&:empty?).freeze
 
   after_action :send_for_real_if_allowed
 
+  def self.real_to = REAL_TO
+
   def self.real_smtp
     {
-      address: ENV.fetch("EVENT_MAIL_SMTP_ADDRESS", "smtp.gmail.com"),
-      port: ENV.fetch("EVENT_MAIL_SMTP_PORT", "587").to_i,
-      domain: ENV.fetch("EVENT_MAIL_SMTP_DOMAIN", "heatsynclabs.org"),
+      address: ENV["EVENT_MAIL_SMTP_ADDRESS"].presence || "smtp.gmail.com",
+      port: (ENV["EVENT_MAIL_SMTP_PORT"].presence || 587).to_i,
+      domain: "heatsynclabs.org",
       user_name: ENV["EVENT_MAIL_SMTP_USER"],
       password: ENV["EVENT_MAIL_SMTP_PASSWORD"],
       authentication: :plain,
@@ -31,7 +33,7 @@ class EventRequestMailer < ActionMailer::Base
   end
 
   # Every address is on the list, and a login is set.
-  def self.real_for?(addresses, allowed = REAL_TO)
+  def self.real_for?(addresses, allowed = real_to)
     addresses = Array(addresses).map { |address| address.to_s.downcase }
     allowed.any? && ENV["EVENT_MAIL_SMTP_USER"].present? && ENV["EVENT_MAIL_SMTP_PASSWORD"].present? &&
       addresses.any? && addresses.all? { |address| allowed.include?(address) }
@@ -104,9 +106,16 @@ class EventRequestMailer < ActionMailer::Base
 
   private
 
+  # The log says which way each one went, so a tester can see why an email
+  # is in Mailpit (without writing an address that is not on the list).
   def send_for_real_if_allowed
-    return unless self.class.real_for?(message.destinations)
-    message.delivery_method(Mail::SMTP, self.class.real_smtp)
+    return if self.class.real_to.empty?
+    if self.class.real_for?(message.destinations)
+      message.delivery_method(Mail::SMTP, self.class.real_smtp)
+      Rails.logger.info("event mail #{action_name}: sent for real to #{message.destinations.join(', ')}")
+    else
+      Rails.logger.info("event mail #{action_name}: kept in the staging mailbox (an address is not on EVENT_MAIL_REAL_TO, or no login is set)")
+    end
   end
 
   def events_list = Setting.event_requests_to.presence || "events@heatsynclabs.org"

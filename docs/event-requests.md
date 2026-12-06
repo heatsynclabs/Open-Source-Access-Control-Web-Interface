@@ -200,10 +200,15 @@ Staging mail stays on the box (Mailpit, `http://172.22.110.200:8025`, lab networ
 only), with one exception for this feature: event request mail goes out for real when
 every address on it is in `EVENT_MAIL_REAL_TO` and `EVENT_MAIL_SMTP_USER` and
 `EVENT_MAIL_SMTP_PASSWORD` are set ([Configuration](configuration.md)). List only the
-test group and your own addresses, and set `EVENTS_EMAIL` to the test group, so the
-alerts go there. Anything addressed elsewhere (the real events@ once production has the
-setting, a real host in production's data, a member's password reset) still lands in
-Mailpit. Requests you make for testing should use a listed address as the contact email.
+test group and your own addresses. Staging's alerts go to the test group
+(`EVENTS_EMAIL` defaults to it there). Anything addressed elsewhere (a real host in
+production's data, a member's password reset) still lands in Mailpit, and the site's
+log says which way each event email went. Requests you make for testing should use a
+listed address as the contact email.
+
+Once production's Settings page has been saved, staging's copy of it says events@, and
+the alerts go to Mailpit again. Set **Event requests to** on staging's Settings page to
+the test group after each deploy.
 
 - Tick only your own profile. Staging has production's members; ticking anyone else puts
   their real email in the test group.
