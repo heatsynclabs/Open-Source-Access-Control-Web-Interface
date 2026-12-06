@@ -96,13 +96,13 @@ services:
       # calendar. EVENTS_GROUP likewise names a TEST group, never events@:
       # staging loads production's users, so its ticks would change the real
       # list. Alerts go to the test group, not events@.
-      # Event request mail stays in Mailpit like everything else here, except
-      # an email whose every address is in EVENT_MAIL_REAL_TO: that goes out
-      # for real through the EVENT_MAIL_SMTP_* login. List only the test group
-      # and testers' own addresses. Production's compose file has none of
-      # these, so they can't be switched on there.
+      # Event request mail goes out for real once EVENT_MAIL_SMTP_USER and
+      # _PASSWORD are set (a Google account and an app password): to the test
+      # group, and to the person who asked for requests made on staging. Mail
+      # to the real events@, the backup, or anyone in production's copied
+      # requests stays in Mailpit, like all other mail here. Production's
+      # compose file has none of these, so it can't be switched on there.
       EVENTS_EMAIL: ${EVENTS_EMAIL:-events-test@heatsynclabs.org}
-      EVENT_MAIL_REAL_TO: ${EVENT_MAIL_REAL_TO:-}
       EVENT_MAIL_SMTP_USER: ${EVENT_MAIL_SMTP_USER:-}
       EVENT_MAIL_SMTP_PASSWORD: ${EVENT_MAIL_SMTP_PASSWORD:-}
       EVENT_MAIL_SMTP_ADDRESS: ${EVENT_MAIL_SMTP_ADDRESS:-smtp.gmail.com}

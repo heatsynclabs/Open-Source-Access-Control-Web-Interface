@@ -787,35 +787,38 @@ class EventRequestsTest < ActionDispatch::IntegrationTest
     assert_equal "declined", request.reload.status
   end
 
-  test "staging's real event mail: only when every address is on the list" do
-    allowed = ["events-test@heatsynclabs.org", "me@example.com"]
-    with_env("EVENT_MAIL_SMTP_USER" => "sender@heatsynclabs.org", "EVENT_MAIL_SMTP_PASSWORD" => "x") do
-      assert EventRequestMailer.real_for?(["Events-Test@heatsynclabs.org"], allowed)
-      assert EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "me@example.com"], allowed)
-      refute EventRequestMailer.real_for?(["events-test@heatsynclabs.org", "events@heatsynclabs.org"], allowed)
-      refute EventRequestMailer.real_for?(["someone@example.com"], allowed)
-      refute EventRequestMailer.real_for?([], allowed)
-      refute EventRequestMailer.real_for?(["me@example.com"], [])
-    end
-    with_env("EVENT_MAIL_SMTP_USER" => nil, "EVENT_MAIL_SMTP_PASSWORD" => nil) do
-      refute EventRequestMailer.real_for?(["me@example.com"], allowed), "no login, stays on the box"
-    end
+  test "staging's real event mail: the test list and staging's own requests only" do
+    copied = saved_request(contact_email: "real@example.com")
+    copied.update_columns(contact_email: "real@example.com")
+    EventRequestMailer.note_copied_requests
+    mine = saved_request
+    mine.update_columns(contact_email: "me@example.com")
+    mine.reload
+    copied.reload
+    test_list = "events-test@heatsynclabs.org"
+    login = { "EVENT_MAIL_SMTP_USER" => "sender@heatsynclabs.org", "EVENT_MAIL_SMTP_PASSWORD" => "x" }
+    with_env(login) do
+      assert EventRequestMailer.real_for?(["Events-Test@heatsynclabs.org"], list: test_list)
+      assert EventRequestMailer.real_for?(["me@example.com"], list: test_list, request: mine), "made on staging"
+      refute EventRequestMailer.real_for?(["real@example.com"], list: test_list, request: copied), "copied from production"
+      refute EventRequestMailer.real_for?(["events@heatsynclabs.org"], list: "events@heatsynclabs.org"), "never the real events@"
+      refute EventRequestMailer.real_for?(["backup@example.com", test_list], list: test_list), "the backup stays on the box"
+      refute EventRequestMailer.real_for?([], list: test_list)
 
-    request = saved_request
-    EventRequestMailer.stub(:real_to, ["ada@example.com"]) do
-      EventRequestMailer.stub(:real_for?, true) do
-        assert_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
-      end
-      EventRequestMailer.stub(:real_for?, false) do
-        refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
-      end
+      Setting.event_requests_to = test_list
+      assert_kind_of Mail::SMTP, EventRequestMailer.received(mine).message.delivery_method
+      assert_kind_of Mail::SMTP, EventRequestMailer.new_request(copied).message.delivery_method
+      refute_kind_of Mail::SMTP, EventRequestMailer.received(copied).message.delivery_method
+      Setting.event_requests_to = "events@heatsynclabs.org"
+      refute_kind_of Mail::SMTP, EventRequestMailer.new_request(mine).message.delivery_method
     end
-    # No list (production): never, whatever else is set.
-    EventRequestMailer.stub(:real_for?, true) do
-      refute_kind_of Mail::SMTP, EventRequestMailer.received(request).message.delivery_method
+    # No login (production, and staging until one is set): never.
+    with_env("EVENT_MAIL_SMTP_USER" => nil, "EVENT_MAIL_SMTP_PASSWORD" => nil) do
+      refute EventRequestMailer.real_for?([test_list], list: test_list)
+      refute_kind_of Mail::SMTP, EventRequestMailer.received(mine).message.delivery_method
     end
-    # The site's other mail never changes.
-    refute UserMailer.respond_to?(:real_for?)
+  ensure
+    EventRequestMailer.instance_variable_set(:@copied_up_to, nil)
   end
 
   def with_env(values)

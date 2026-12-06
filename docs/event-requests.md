@@ -197,14 +197,13 @@ optional: without the calendar settings reviewers add events by hand, without
 ### Testing on staging
 
 Staging mail stays on the box (Mailpit, `http://172.22.110.200:8025`, lab network
-only), with one exception for this feature: event request mail goes out for real when
-every address on it is in `EVENT_MAIL_REAL_TO` and `EVENT_MAIL_SMTP_USER` and
-`EVENT_MAIL_SMTP_PASSWORD` are set ([Configuration](configuration.md)). List only the
-test group and your own addresses. Staging's alerts go to the test group
-(`EVENTS_EMAIL` defaults to it there). Anything addressed elsewhere (a real host in
-production's data, a member's password reset) still lands in Mailpit, and the site's
-log says which way each event email went. Requests you make for testing should use a
-listed address as the contact email.
+only), except event request mail once `EVENT_MAIL_SMTP_USER` and
+`EVENT_MAIL_SMTP_PASSWORD` are set ([Configuration](configuration.md)). Then it goes out
+for real to the test group (staging's `EVENTS_EMAIL`) and to the person who asked, for
+requests made on staging. Mail to the real events@, the backup, or anyone in the
+requests copied from production stays in Mailpit, and the site's log says which way
+each event email went. A request made on staging and then restarted without a redeploy
+counts as copied, so its host's mail stays in Mailpit too.
 
 Once production's Settings page has been saved, staging's copy of it says events@, and
 the alerts go to Mailpit again. Set **Event requests to** on staging's Settings page to
